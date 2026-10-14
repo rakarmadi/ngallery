@@ -1,0 +1,24 @@
+# Changelog
+
+## 0.1.0-beta — 2026-10-14
+
+First beta release. Sideload distribution, arm64 only, optimized for Galaxy S26. Requires Android 11+. UI in Indonesian.
+
+### Included
+
+- **Timeline**: all photos and videos from MediaStore, grouped by day (month mode at 10 columns), pinch to change columns, fast scroller, filter chips (Semua / Video / Favorit), video duration, favorite and Motion Photo badges.
+- **Selection**: long-press and drag to select, select a whole day, share, favorite, move to an album, move to the locked folder, and trash with Urungkan.
+- **Albums**: albums are folders (`BUCKET_ID`), pinning, new album, Favorit / Video / Folder terkunci / Sampah.
+- **Trash**: the MediaStore trash grouped by days left, Pulihkan semua, Kosongkan.
+- **Viewer**: swipe pager, filmstrip, swipe down to close, tiled zoom for very large photos (`BitmapRegionDecoder`) with a minimap, Ultra HDR photos shown in the window's HDR mode, Motion Photo playback on long-press (Google XMP and Samsung SEF), EXIF detail sheet, remove location data, open on a map, edit with another app, set as wallpaper.
+- **Video player**: Media3 with hardware decoding, ±10 s double-tap, hold for 2×, volume and brightness drag, speed, embedded subtitle tracks, a same-name `.srt`/`.vtt` next to the video loaded automatically (or pick one), rotation, picture-in-picture, HDR video mode.
+- **Locked folder**: AES-256-GCM chunked encryption into app storage, a separate 6-digit nGallery PIN (Keystore-bound, wrong-PIN delays), optional fingerprint, `FLAG_SECURE`, locks on background and screen off, videos play straight from the encrypted file, move in/out, share, permanent delete.
+- **Backup `.ngv`**: password-protected export and restore (merges and skips duplicates), backup reminder banner.
+- **Wide screens and DeX** (≥ 840dp): sidebar, large grid, detail panel, right-click menu, keyboard shortcuts, drag photos to other apps.
+- **Kelola media** (`MANAGE_MEDIA`, optional): trash, favorite, delete, and move without system dialogs.
+
+### Known limitations
+
+- A photo or video moved out of the locked folder gets its capture date from EXIF. Files without EXIF dates show the move-out time, because MediaStore does not let apps set `DATE_TAKEN`.
+- No HDR filter chip: MediaStore has no gainmap column, and checking every file would be slow.
+- Not included: photo editor (uses another app through `ACTION_EDIT`), cloud sync, and face/object search.
