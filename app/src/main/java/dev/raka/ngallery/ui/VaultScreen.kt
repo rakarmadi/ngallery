@@ -4,7 +4,10 @@ import android.app.Activity
 import android.content.ClipData
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
@@ -212,7 +215,12 @@ private fun VaultSetup(s: AppState, onFinish: () -> Unit) {
                             } else {
                                 busy = true
                                 scope.launch {
-                                    withContext(Dispatchers.Default) { v.createPin(p.toCharArray()) }
+                                    val chars = p.toCharArray()
+                                    try {
+                                        withContext(Dispatchers.Default) { v.createPin(chars) }
+                                    } finally {
+                                        chars.fill(' ')
+                                    }
                                     busy = false
                                     if (biometricAvailable(s.activity)) stage = SetupStage.Bio else onFinish()
                                 }
@@ -284,10 +292,11 @@ private fun VaultUnlock(s: AppState, modifier: Modifier, compact: Boolean = fals
     var msg by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val now by produceState(System.currentTimeMillis(), v.waitUntil) {
-        while (value < v.waitUntil) { delay(1000); value = System.currentTimeMillis() }
+    val waitMs by produceState(v.remainingWaitMs(), v.waitUntil) {
+        value = v.remainingWaitMs()
+        while (value > 0L) { delay(1000); value = v.remainingWaitMs() }
     }
-    val waiting = now < v.waitUntil
+    val waiting = waitMs > 0L
     val bio = v.bioEnabled && biometricAvailable(s.activity)
     fun fingerprint() {
         val c = v.bioUnlockCipher() ?: run { s.snack("Sidik jari berubah. Masuk pakai PIN lalu aktifkan lagi."); return }
@@ -300,23 +309,29 @@ private fun VaultUnlock(s: AppState, modifier: Modifier, compact: Boolean = fals
             onDone = { p ->
                 busy = true
                 scope.launch {
-                    val r = withContext(Dispatchers.Default) { v.unlockWithPin(p.toCharArray()) }
+                    val chars = p.toCharArray()
+                    val r = try {
+                        withContext(Dispatchers.Default) { v.unlockWithPin(chars) }
+                    } finally {
+                        chars.fill(' ')
+                    }
                     busy = false
                     msg = when (r) {
                         PinResult.Ok -> null
                         is PinResult.Wrong -> "PIN salah. ${r.leftBeforeWait} percobaan lagi sebelum jeda."
                         is PinResult.Wait -> null
+                        is PinResult.Error -> r.message
                     }
                 }
             },
             title = "Masukkan PIN nGallery",
             message = when {
-                waiting -> "Terlalu banyak salah. Coba lagi dalam ${Fmt.duration(v.waitUntil - now + 999)}."
+                waiting -> "Terlalu banyak salah. Coba lagi dalam ${Fmt.duration(waitMs + 999)}."
                 busy -> "Memeriksa…"
                 else -> msg ?: "Salah 5 kali = tunggu 30 detik"
             },
             enabled = !busy && !waiting,
-            onFingerprint = if (bio) ({ fingerprint() }) else null,
+            onFingerprint = if (bio && !waiting) ({ fingerprint() }) else null,
         )
     }
 
@@ -410,7 +425,8 @@ private fun VaultContents(s: AppState) {
                             DropdownMenuItem({ Text("Pulihkan dari backup") }, {
                                 menu = false
                                 v.hold()
-                                importLauncher.launch(arrayOf("application/octet-stream", "*/*"))
+                                runCatching { importLauncher.launch(arrayOf("application/octet-stream", "*/*")) }
+                                    .onFailure { v.release(); s.snack("Tidak ada pemilih file") }
                             })
                             DropdownMenuItem({ Text("Ganti PIN") }, { menu = false; page = Page.ChangePin })
                             if (biometricAvailable(s.activity)) {
@@ -556,7 +572,8 @@ private class VaultOps(private val s: AppState, private val launch: (Intent) -> 
             send.clipData = ClipData.newRawUri(null, uris[0]).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
             send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             v.hold()
-            launch(Intent.createChooser(send, null))
+            runCatching { launch(Intent.createChooser(send, null)) }
+                .onFailure { v.release(); s.snack("Tidak ada aplikasi untuk berbagi") }
         }
     }
 
@@ -619,8 +636,8 @@ private fun VaultViewer(s: AppState, ops: VaultOps, start: Int, onClose: () -> U
     }
     val current = items.getOrNull(pager.currentPage)
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        HorizontalPager(pager, Modifier.fillMaxSize(), key = { items[it].id }) { i ->
-            val item = items[i]
+        HorizontalPager(pager, Modifier.fillMaxSize(), key = { items.getOrNull(it)?.id ?: it }) { i ->
+            val item = items.getOrNull(i) ?: return@HorizontalPager
             if (item.meta.video) {
                 Box(Modifier.fillMaxSize().clickable { chrome = !chrome }, contentAlignment = Alignment.Center) {
                     val bmp by produceState<Bitmap?>(null, item.id) { value = withContext(Dispatchers.IO) { v.thumbnail(item.id) } }
@@ -685,20 +702,40 @@ private fun ViewerAction(icon: ImageVector, label: String, onClick: () -> Unit) 
     }
 }
 
+private const val MAX_IN_MEMORY_VAULT_IMAGE = 16L * 1024 * 1024
+
 /**
- * ponytail: one sampled decode (long side ≤ 4096 px) from a decrypted in-memory copy, no tiles. Fine for phone photos;
- * 200 MP vault photos go soft past ~4× zoom. Reuse the gallery tile renderer if that matters.
+ * Decodes a vault photo sampled to ≤ 4096 px. Small files use ImageDecoder (and zero the temporary buffer);
+ * very large photos stream through BitmapFactory so giant files never OOM the heap.
  */
 @Composable
 private fun ZoomableVaultImage(v: Vault, item: VaultItem, onTap: () -> Unit) {
-    val bmp by produceState<Bitmap?>(v.thumbnail(item.id), item.id) {
+    val bmp by produceState<Bitmap?>(v.cachedThumbnail(item.id), item.id) {
+        if (value == null) value = withContext(Dispatchers.IO) { v.thumbnail(item.id) }
         withContext(Dispatchers.IO) {
             runCatching {
-                val bytes = v.reader(item.id).use { it.stream().readBytes() }
-                ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { d, info, _ ->
+                if (item.meta.size in 1..MAX_IN_MEMORY_VAULT_IMAGE) {
+                    val bytes = v.reader(item.id).use { it.stream().readBytes() }
+                    try {
+                        ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { d, info, _ ->
+                            var sample = 1
+                            while (maxOf(info.size.width, info.size.height) / sample > 4096) sample *= 2
+                            d.setTargetSampleSize(sample)
+                        }
+                    } finally {
+                        bytes.fill(0)
+                    }
+                } else {
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    v.reader(item.id).use { BitmapFactory.decodeStream(it.stream(), null, bounds) }
                     var sample = 1
-                    while (maxOf(info.size.width, info.size.height) / sample > 4096) sample *= 2
-                    d.setTargetSampleSize(sample)
+                    while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 4096) sample *= 2
+                    val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+                    val raw = v.reader(item.id).use { BitmapFactory.decodeStream(it.stream(), null, opts) } ?: return@runCatching null
+                    val ori = runCatching {
+                        v.reader(item.id).use { ExifInterface(it.stream()).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL) }
+                    }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+                    applyExifOrientation(raw, ori)
                 }
             }.getOrNull()
         }?.let { value = it }
@@ -739,6 +776,23 @@ private fun ZoomableVaultImage(v: Vault, item: VaultItem, onTap: () -> Unit) {
     }
 }
 
+private fun applyExifOrientation(bmp: Bitmap, ori: Int): Bitmap {
+    val m = Matrix()
+    when (ori) {
+        ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> m.setScale(-1f, 1f)
+        ExifInterface.ORIENTATION_ROTATE_180 -> m.setRotate(180f)
+        ExifInterface.ORIENTATION_FLIP_VERTICAL -> m.setScale(1f, -1f)
+        ExifInterface.ORIENTATION_TRANSPOSE -> { m.setRotate(90f); m.postScale(-1f, 1f) }
+        ExifInterface.ORIENTATION_ROTATE_90 -> m.setRotate(90f)
+        ExifInterface.ORIENTATION_TRANSVERSE -> { m.setRotate(-90f); m.postScale(-1f, 1f) }
+        ExifInterface.ORIENTATION_ROTATE_270 -> m.setRotate(270f)
+        else -> return bmp
+    }
+    val rotated = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
+    if (rotated !== bmp) bmp.recycle()
+    return rotated
+}
+
 // --- change PIN -----------------------------------------------------------------------------------------------------
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -771,7 +825,12 @@ private fun ChangePin(s: AppState, onClose: () -> Unit) {
                         else -> {
                             busy = true
                             scope.launch {
-                                withContext(Dispatchers.Default) { s.vault.changePin(p.toCharArray()) }
+                                val chars = p.toCharArray()
+                                try {
+                                    withContext(Dispatchers.Default) { s.vault.changePin(chars) }
+                                } finally {
+                                    chars.fill(' ')
+                                }
                                 s.snack("PIN diganti")
                                 onClose()
                             }
@@ -831,7 +890,13 @@ private fun VaultExport(s: AppState, onClose: () -> Unit) {
         progress.job = s.scope.launch {
             try {
                 s.activity.contentResolver.openOutputStream(uri, "wt")!!.use { out ->
-                    v.exportBackup(out.buffered(1 shl 20), password) { progress.done = it }
+                    var last = 0L
+                    v.exportBackup(out.buffered(1 shl 20), password) { b ->
+                        if (b - last >= 131_072L || b >= progress.total) {
+                            last = b
+                            s.scope.launch { progress.done = b }
+                        }
+                    }
                 }
                 s.snack("Backup selesai: ${Fmt.count(v.items.size)} item")
                 onClose()
@@ -890,7 +955,8 @@ private fun VaultExport(s: AppState, onClose: () -> Unit) {
                 Button(
                     {
                         v.hold()
-                        launcher.launch("ngallery-terkunci-${LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE)}.ngv")
+                        runCatching { launcher.launch("ngallery-terkunci-${LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE)}.ngv") }
+                            .onFailure { v.release(); s.snack("Tidak ada pemilih file") }
                     },
                     Modifier.fillMaxWidth().height(48.dp), enabled = ok && v.items.isNotEmpty(),
                 ) { Text("Pilih lokasi lalu ekspor") }
@@ -928,7 +994,15 @@ private fun ImportDialog(s: AppState, uri: Uri, onClose: () -> Unit) {
                     val password = pw.toCharArray()
                     progress.job = s.scope.launch {
                         try {
-                            val (added, skipped) = s.activity.contentResolver.openInputStream(uri)!!.use { v.importBackup(it, password) { b -> progress.done = b } }
+                            var last = 0L
+                            val (added, skipped) = s.activity.contentResolver.openInputStream(uri)!!.use {
+                                v.importBackup(it, password) { b ->
+                                    if (b - last >= 131_072L) {
+                                        last = b
+                                        s.scope.launch { progress.done = b }
+                                    }
+                                }
+                            }
                             s.snack("${Fmt.count(added)} item dipulihkan" + if (skipped > 0) ", ${Fmt.count(skipped)} duplikat dilewati" else "")
                             onClose()
                         } catch (_: Backup.WrongPassword) {

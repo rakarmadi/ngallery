@@ -221,7 +221,7 @@ private fun exposure(e: ExifInterface): String? {
     fun one(v: Double, locale: Locale) = String.format(locale, "%.1f", v).removeSuffix(".0").removeSuffix(",0")
     return listOfNotNull(
         e.getAttributeDouble(ExifInterface.TAG_F_NUMBER, 0.0).takeIf { it > 0 }?.let { "f/" + one(it, Locale.ROOT) },
-        e.getAttributeDouble(ExifInterface.TAG_EXPOSURE_TIME, 0.0).takeIf { it > 0 }?.let {
+        e.getAttributeDouble(ExifInterface.TAG_EXPOSURE_TIME, 0.0).takeIf { it >= 1e-6 }?.let {
             if (it >= 1) "${one(it, Fmt.ID)} s" else "1/${(1 / it).roundToInt()} s"
         },
         e.getAttributeInt(ExifInterface.TAG_ISO_SPEED_RATINGS, 0).takeIf { it > 0 }?.let { "ISO $it" },
@@ -304,7 +304,9 @@ private fun stripLocation(s: AppState, item: MediaItem, done: () -> Unit) {
     s.scope.launch {
         val ok = runCatching { s.request(s.repo.writeRequest(listOf(item.uri))) }.getOrDefault(false)
         if (!ok) return@launch
-        if (withContext(Dispatchers.IO) { stripGps(s.activity.contentResolver, item.uri) }) {
+        val motion = runCatching { MotionPhoto.isMotion(s.activity.contentResolver, item) }.getOrDefault(false)
+        if (withContext(Dispatchers.IO) { stripGps(s.activity.contentResolver, item.uri, preserveTail = motion) }) {
+            Places.invalidate(item.id)
             s.snack("Data lokasi dihapus")
             done()
         } else {
@@ -328,17 +330,19 @@ private val GPS_TAGS = arrayOf(
 )
 
 /** Rewrites the EXIF of a JPEG in place without GPS. Needs a granted writeRequest. */
-private fun stripGps(cr: ContentResolver, uri: Uri): Boolean = runCatching {
+private fun stripGps(cr: ContentResolver, uri: Uri, preserveTail: Boolean): Boolean = runCatching {
     cr.openFileDescriptor(uri, "rw")?.use { pfd ->
         val fd = pfd.fileDescriptor
         val oldSize = Os.fstat(fd).st_size
         val exif = ExifInterface(fd)
         GPS_TAGS.forEach { exif.setAttribute(it, null) }
         exif.saveAttributes()
-        // saveAttributes leaves the FD at the end of the new data but does not truncate. A stale tail would
-        // break EOF-relative offsets (Motion Photo, SEF trailer). Sanity bound so a surprise offset never truncates the photo.
-        val end = Os.lseek(fd, 0, OsConstants.SEEK_CUR)
-        if (end in (oldSize / 2) until oldSize) Os.ftruncate(fd, end)
+        // saveAttributes leaves the FD at the end of the new data but does not truncate. Skip truncation on
+        // Motion Photos so an embedded MP4 trailer is never accidentally cut off.
+        if (!preserveTail) {
+            val end = Os.lseek(fd, 0, OsConstants.SEEK_CUR)
+            if (end in (oldSize / 2) until oldSize) Os.ftruncate(fd, end)
+        }
         true
     } ?: false
 }.getOrDefault(false)

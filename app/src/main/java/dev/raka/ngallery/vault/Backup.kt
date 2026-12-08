@@ -74,27 +74,34 @@ object Backup {
         private val key: ByteArray
 
         init {
-            val h = DataInputStream(src)
-            val magic = ByteArray(4); h.readFully(magic)
-            if (!magic.contentEquals(MAGIC) || h.read() != 1) throw IOException("not an nGallery backup")
-            val salt = ByteArray(16); h.readFully(salt)
-            val iterations = h.readInt()
-            // Hostile files must not make us spin for hours.
-            if (iterations !in 1..10_000_000) throw IOException("bad iterations")
-            val prefix = ByteArray(8); h.readFully(prefix)
-            val chunk = h.readInt()
-            if (chunk !in 1..(16 shl 20)) throw IOException("bad chunk size")
-            key = VaultCrypto.pbkdf2(password, salt, iterations)
-            dec = ChunkInputStream(src, key, prefix, chunk)
-            d = DataInputStream(dec)
-            val inner = ByteArray(4)
+            var derived: ByteArray? = null
             try {
-                d.readFully(inner)
-            } catch (e: AEADBadTagException) {
-                key.fill(0)
-                throw WrongPassword()
+                val h = DataInputStream(src)
+                val magic = ByteArray(4); h.readFully(magic)
+                if (!magic.contentEquals(MAGIC) || h.read() != 1) throw IOException("not an nGallery backup")
+                val salt = ByteArray(16); h.readFully(salt)
+                val iterations = h.readInt()
+                // Hostile files must not make us spin for hours.
+                if (iterations !in 1..10_000_000) throw IOException("bad iterations")
+                val prefix = ByteArray(8); h.readFully(prefix)
+                val chunk = h.readInt()
+                if (chunk !in 1..(16 shl 20)) throw IOException("bad chunk size")
+                derived = VaultCrypto.pbkdf2(password, salt, iterations)
+                key = derived
+                dec = ChunkInputStream(src, key, prefix, chunk)
+                d = DataInputStream(dec)
+                val inner = ByteArray(4)
+                try {
+                    d.readFully(inner)
+                } catch (e: AEADBadTagException) {
+                    throw WrongPassword()
+                }
+                if (!inner.contentEquals(INNER)) throw IOException("bad container")
+            } catch (t: Throwable) {
+                derived?.fill(0)
+                runCatching { src.close() }
+                throw t
             }
-            if (!inner.contentEquals(INNER)) throw IOException("bad container")
         }
 
         fun next(): Item? {

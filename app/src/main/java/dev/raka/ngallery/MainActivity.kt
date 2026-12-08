@@ -51,6 +51,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch(Dispatchers.IO) {
             clearOldPrivateShares(cacheDir)
             Updater.clearOldUpdates(cacheDir)
+            java.io.File(cacheDir, "share").deleteRecursively()
         }
         refreshAccess()
         setContent {
@@ -100,6 +101,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        state?.vault?.onAppForeground()
         refreshAccess()
         state?.repo?.refresh()
     }
@@ -108,6 +110,11 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         state?.vault?.onAppBackground()
+    }
+
+    override fun onDestroy() {
+        state?.close()
+        super.onDestroy()
     }
 
     // Before Compose focus handling, so shortcuts work without a focused node. Dialogs have their own windows.

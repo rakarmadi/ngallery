@@ -71,6 +71,11 @@ class MediaRepo(ctx: Context) {
         cr.registerContentObserver(files, true, observer)
     }
 
+    fun close() {
+        cr.unregisterContentObserver(observer)
+        main.removeCallbacks(bump)
+    }
+
     /** Images + videos, newest first. [bucketId] limits to one album. */
     suspend fun query(filter: Filter = Filter.All, bucketId: Long? = null): List<MediaItem> = withContext(Dispatchers.IO) {
         val sel = StringBuilder("${FileColumns.MEDIA_TYPE} IN (${FileColumns.MEDIA_TYPE_IMAGE},${FileColumns.MEDIA_TYPE_VIDEO})")

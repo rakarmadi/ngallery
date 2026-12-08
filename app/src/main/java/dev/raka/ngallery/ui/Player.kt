@@ -325,7 +325,7 @@ fun VideoPlayer(
         if (inPip) return@Box
 
         val audio = remember { activity.getSystemService(AudioManager::class.java) }
-        val maxVolume = remember { audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC) }
+        val maxVolume = remember { audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
         Box(
             Modifier
                 .fillMaxSize()
@@ -483,7 +483,12 @@ fun VideoPlayer(
                                 menu = null
                                 resumeAfterPick = player.isPlaying
                                 if (vault) s.vault.hold()
-                                pickSubtitle.launch(arrayOf("application/x-subrip", "text/*", "application/octet-stream"))
+                                runCatching {
+                                    pickSubtitle.launch(arrayOf("application/x-subrip", "text/*", "application/octet-stream"))
+                                }.onFailure {
+                                    if (vault) s.vault.release()
+                                    s.snack("Tidak ada pemilih file")
+                                }
                             },
                         )
                     }

@@ -103,6 +103,12 @@ object Places {
         if (name != null) put(item, name) // Geocoder failures are retryable.
     }
 
+    /** Removes one item's cached city (e.g. after stripping GPS from EXIF). */
+    @Synchronized
+    fun invalidate(itemId: Long) {
+        if (byId.remove(itemId) != null) _version.value++
+    }
+
     /** Clears cached results, for example after location permission changes. */
     @Synchronized
     fun reset() {
@@ -123,15 +129,19 @@ object Places {
             val a: Address? = if (Build.VERSION.SDK_INT >= 33) {
                 suspendCancellableCoroutine { cont ->
                     g.getFromLocation(latLon[0], latLon[1], 1, object : Geocoder.GeocodeListener {
-                        override fun onGeocode(addresses: List<Address>) { cont.resume(addresses.firstOrNull()) }
-                        override fun onError(errorMessage: String?) { cont.resume(null) }
+                        override fun onGeocode(addresses: List<Address>) {
+                            if (cont.isActive) cont.resume(addresses.firstOrNull())
+                        }
+                        override fun onError(errorMessage: String?) {
+                            if (cont.isActive) cont.resume(null)
+                        }
                     })
                 }
             } else {
                 @Suppress("DEPRECATION") g.getFromLocation(latLon[0], latLon[1], 1)?.firstOrNull()
             }
             a?.let { it.locality ?: it.subAdminArea ?: it.adminArea ?: it.featureName }
-        }.getOrNull()?.replace('|', ' ')
+        }.getOrNull()?.replace(Regex("[|\\r\\n]+"), " ")?.trim()?.takeIf { it.isNotEmpty() }
     }
 
     @Synchronized
@@ -162,8 +172,14 @@ object Places {
     private fun save(ctx: Context) {
         runCatching {
             val (pf, gf) = files(ctx)
-            pf.printWriter().use { w -> byId.forEach { (id, v) -> w.println("$id|$v") } }
-            gf.printWriter().use { w -> geo.forEach { (k, v) -> w.println("$k|$v") } }
+            val pfTmp = File(pf.path + ".tmp")
+            pfTmp.printWriter().use { w -> byId.forEach { (id, v) -> w.println("$id|$v") } }
+            pfTmp.renameTo(pf)
+            val gfTmp = File(gf.path + ".tmp")
+            synchronized(geo) {
+                gfTmp.printWriter().use { w -> geo.forEach { (k, v) -> w.println("$k|$v") } }
+            }
+            gfTmp.renameTo(gf)
         }
     }
 }

@@ -24,6 +24,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 enum class Tab { Photos, Albums, Search }
@@ -172,19 +174,27 @@ class AppState(val activity: MainActivity) {
         else -> browseKey(this, e)
     }
 
+    private val requestMutex = Mutex()
     private var pending: CompletableDeferred<Boolean>? = null
 
-    /** Launches a MediaStore create*Request. True if the user (or MANAGE_MEDIA) approved. */
-    suspend fun request(pi: PendingIntent): Boolean {
+    /** Launches a MediaStore create*Request serialized via [requestMutex]. True if the user (or MANAGE_MEDIA) approved. */
+    suspend fun request(pi: PendingIntent): Boolean = requestMutex.withLock {
         val d = CompletableDeferred<Boolean>()
-        pending?.complete(false)
         pending = d
-        activity.intentSender.launch(IntentSenderRequest.Builder(pi.intentSender).build())
-        return d.await()
+        try {
+            activity.intentSender.launch(IntentSenderRequest.Builder(pi.intentSender).build())
+            d.await()
+        } finally {
+            if (pending === d) pending = null
+        }
     }
 
     internal fun onRequestResult(ok: Boolean) {
         pending?.complete(ok)
         pending = null
+    }
+
+    fun close() {
+        repo.close()
     }
 }

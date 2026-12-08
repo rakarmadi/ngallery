@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.2-beta — 2026-12-08
+
+### Security & Fixes
+
+- **Vault concurrency & key isolation**: protected master key, state JSON, and hold lifecycle with synchronization; every crypto operation uses an isolated key copy zeroed in `finally` so background lock cannot zero an in-flight encryption key.
+- **Vault auto-lock & throttle hardening**: bounded external-activity hold window (`2 min`) with automatic foreground expiry, exception-safe `release()` around pickers/share sheets, monotonic `elapsedRealtime` PIN lockout backing, disabled fingerprint/backspace controls while locked out or busy, graceful Keystore failure handling (`PinResult.Error`), and strict path/filename sanitization in `decryptForShare` and `moveOut`.
+- **Vault memory & crypto reliability**: moved `ZoomableVaultImage` thumbnail lookup off the main thread, zeroed temporary decrypted buffers (and switched >16 MiB vault photos to streaming `BitmapFactory` decode with EXIF orientation), fixed FD leaks on invalid `ItemFile.Reader`/`Backup.Reader` headers, and added strict bounds checks in `ItemFile.Reader.read` and `VaultDataSource`.
+- **Updater hardening**: enforced trusted GitHub HTTPS host checks across all redirect hops, added anti-rollback `longVersionCode` verification, failed closed if a `.apk.sha256` sidecar cannot be fetched, and disconnected active `HttpURLConnection` streams immediately on coroutine cancellation.
+- **Media & shell reliability**: serialized `AppState.request()` with a `Mutex`, unregistered `MediaRepo`'s `ContentObserver` in `onDestroy()`, protected `Places` against double-resume crashes and non-atomic/multiline cache writes, avoided truncating Motion Photo trailers in `stripGps` while invalidating cached `Places`, and guarded `AudioManager` max volume division in `VideoPlayer`.
+
 ## 0.1.1-beta — 2026-12-08
 
 ### Added

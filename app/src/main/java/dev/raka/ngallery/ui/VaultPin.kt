@@ -115,14 +115,14 @@ fun PinPad(
             Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
                 Box(Modifier.size(72.dp), contentAlignment = Alignment.Center) {
                     if (onFingerprint != null) {
-                        IconButton(onFingerprint, Modifier.size(72.dp)) {
+                        IconButton(onClick = onFingerprint, modifier = Modifier.size(72.dp), enabled = enabled) {
                             Icon(Icons.Filled.Fingerprint, "Sidik jari", Modifier.size(32.dp), tint = MaterialTheme.colorScheme.primary)
                         }
                     }
                 }
                 Key("0", enabled) { add('0') }
                 Box(Modifier.size(72.dp), contentAlignment = Alignment.Center) {
-                    IconButton({ if (enabled) onPin(pin.dropLast(1)) }, Modifier.size(72.dp)) {
+                    IconButton(onClick = { if (enabled) onPin(pin.dropLast(1)) }, modifier = Modifier.size(72.dp), enabled = enabled) {
                         Icon(Icons.AutoMirrored.Filled.Backspace, "Hapus")
                     }
                 }

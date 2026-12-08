@@ -200,9 +200,9 @@ fun Viewer(s: AppState, req: ViewerRequest) {
             pager,
             Modifier.fillMaxSize().graphicsLayer { translationY = dragY; val k = 1f - dragY / 4000f; scaleX = k; scaleY = k },
             beyondViewportPageCount = 1,
-            key = { items[it].id },
+            key = { items.getOrNull(it)?.id ?: it },
         ) { page ->
-            val item = items[page]
+            val item = items.getOrNull(page) ?: return@HorizontalPager
             if (item.video) {
                 VideoPage(item, onTap = { chrome = !chrome }, onPlay = { playing = item })
             } else {

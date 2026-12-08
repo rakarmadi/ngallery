@@ -194,32 +194,35 @@ object ItemFile {
 
     fun write(input: InputStream, dst: File, mk: ByteArray): Written {
         val fileKey = VaultCrypto.random(VaultCrypto.KEY)
-        val prefix = VaultCrypto.random(8)
-        val wrapped = VaultCrypto.seal(mk, fileKey, MAGIC + prefix)
-        val md = VaultCrypto.sha256()
-        var total = 0L
-        dst.outputStream().use { fos ->
-            val out = fos.buffered(256 * 1024)
-            out.write(MAGIC)
-            out.write(1)
-            out.write(ByteBuffer.allocate(4).putInt(CHUNK).array())
-            out.write(prefix)
-            out.write(ByteBuffer.allocate(2).putShort(wrapped.size.toShort()).array())
-            out.write(wrapped)
-            val enc = ChunkOutputStream(out, fileKey, prefix, CHUNK)
-            val b = ByteArray(CHUNK)
-            while (true) {
-                val r = input.read(b)
-                if (r < 0) break
-                md.update(b, 0, r)
-                enc.write(b, 0, r)
-                total += r
+        try {
+            val prefix = VaultCrypto.random(8)
+            val wrapped = VaultCrypto.seal(mk, fileKey, MAGIC + prefix)
+            val md = VaultCrypto.sha256()
+            var total = 0L
+            dst.outputStream().use { fos ->
+                val out = fos.buffered(256 * 1024)
+                out.write(MAGIC)
+                out.write(1)
+                out.write(ByteBuffer.allocate(4).putInt(CHUNK).array())
+                out.write(prefix)
+                out.write(ByteBuffer.allocate(2).putShort(wrapped.size.toShort()).array())
+                out.write(wrapped)
+                val enc = ChunkOutputStream(out, fileKey, prefix, CHUNK)
+                val b = ByteArray(CHUNK)
+                while (true) {
+                    val r = input.read(b)
+                    if (r < 0) break
+                    md.update(b, 0, r)
+                    enc.write(b, 0, r)
+                    total += r
+                }
+                enc.finish()
+                fos.fd.sync()
             }
-            enc.finish()
+            return Written(total, md.digest())
+        } finally {
             fileKey.fill(0)
-            fos.fd.sync()
         }
-        return Written(total, md.digest())
     }
 
     /** Random-access plaintext reader. Caches the last decrypted chunk (sequential reads decrypt each chunk once). */
@@ -232,22 +235,27 @@ object ItemFile {
         val length: Long
 
         init {
-            val magic = ByteArray(4)
-            raf.readFully(magic)
-            if (!magic.contentEquals(MAGIC) || raf.read() != 1) throw IOException("not a vault file")
-            if (raf.readInt() != CHUNK) throw IOException("chunk size")
-            raf.readFully(prefix)
-            val wrapped = ByteArray(raf.readUnsignedShort())
-            raf.readFully(wrapped)
-            key = VaultCrypto.open(mk, wrapped, MAGIC + prefix)
-            dataStart = raf.filePointer
-            val payload = raf.length() - dataStart
-            // All frames are full except the last (4 + 0..CHUNK + 16 bytes).
-            val full = (payload - 4 - VaultCrypto.TAG) / FRAME
-            val lastLen = payload - full * FRAME - 4 - VaultCrypto.TAG
-            if (payload < 4 + VaultCrypto.TAG || lastLen < 0 || lastLen > CHUNK) throw IOException("truncated")
-            chunkCount = full.toInt() + 1
-            length = full * CHUNK + lastLen
+            try {
+                val magic = ByteArray(4)
+                raf.readFully(magic)
+                if (!magic.contentEquals(MAGIC) || raf.read() != 1) throw IOException("not a vault file")
+                if (raf.readInt() != CHUNK) throw IOException("chunk size")
+                raf.readFully(prefix)
+                val wrapped = ByteArray(raf.readUnsignedShort())
+                raf.readFully(wrapped)
+                key = VaultCrypto.open(mk, wrapped, MAGIC + prefix)
+                dataStart = raf.filePointer
+                val payload = raf.length() - dataStart
+                // All frames are full except the last (4 + 0..CHUNK + 16 bytes).
+                val full = (payload - 4 - VaultCrypto.TAG) / FRAME
+                val lastLen = payload - full * FRAME - 4 - VaultCrypto.TAG
+                if (payload < 4 + VaultCrypto.TAG || lastLen < 0 || lastLen > CHUNK) throw IOException("truncated")
+                chunkCount = full.toInt() + 1
+                length = full * CHUNK + lastLen
+            } catch (t: Throwable) {
+                runCatching { raf.close() }
+                throw t
+            }
         }
 
         private var cachedIndex = -1
@@ -268,6 +276,10 @@ object ItemFile {
 
         /** Reads up to [len] plaintext bytes at [position]; -1 at end. */
         fun read(position: Long, b: ByteArray, off: Int, len: Int): Int {
+            if (position < 0 || off < 0 || len < 0 || off > b.size || len > b.size - off) {
+                throw IllegalArgumentException("invalid read bounds")
+            }
+            if (len == 0) return 0
             if (position >= length) return -1
             val i = (position / CHUNK).toInt()
             val c = chunk(i)

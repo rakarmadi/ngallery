@@ -137,4 +137,37 @@ class VaultCryptoTest {
         } catch (_: Exception) {
         }
     }
+
+    @Test fun readerRejectsInvalidReadBounds() {
+        val (f, _) = roundtrip(64)
+        ItemFile.Reader(f, mk).use { r ->
+            val buf = ByteArray(16)
+            assertEquals(0, r.read(0, buf, 0, 0))
+            for (bad in listOf<() -> Int>(
+                { r.read(-1, buf, 0, 4) },
+                { r.read(0, buf, -1, 4) },
+                { r.read(0, buf, 0, -1) },
+                { r.read(0, buf, 12, 8) },
+            )) {
+                try {
+                    bad()
+                    fail("invalid bounds accepted")
+                } catch (_: IllegalArgumentException) {
+                }
+            }
+        }
+    }
+
+    @Test fun vaultPathAndNameSanitization() {
+        assertEquals("photo.jpg", Vault.safeFileName("photo.jpg", "fallback.bin"))
+        assertEquals(".._.._etc_passwd", Vault.safeFileName("../../etc/passwd", "fallback.bin"))
+        assertEquals("fallback.bin", Vault.safeFileName("..", "fallback.bin"))
+        assertEquals("fallback.bin", Vault.safeFileName(".", "fallback.bin"))
+        assertEquals("fallback.bin", Vault.safeFileName("   ", "fallback.bin"))
+
+        assertEquals("DCIM/Camera/", Vault.safeRelativePath("DCIM/Camera/"))
+        assertEquals("Pictures/nGallery/", Vault.safeRelativePath("DCIM/../../Download/"))
+        assertEquals("Pictures/nGallery/", Vault.safeRelativePath("Download/Secret/"))
+        assertEquals("Pictures/nGallery/", Vault.safeRelativePath(""))
+    }
 }

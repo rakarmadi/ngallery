@@ -11,6 +11,7 @@ import android.provider.Settings
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -91,13 +92,21 @@ object Updater {
     ): File = withContext(Dispatchers.IO) {
         if (!isTrustedGitHubHttpsUrl(release.apkUrl)) throw IOException("URL unduhan tidak dipercaya")
         val corCtx = currentCoroutineContext()
-        val expectedSha = release.expectedSha256 ?: release.sha256Url?.let { fetchSha256(it, release.version) }
+        val expectedSha = when {
+            release.expectedSha256 != null -> release.expectedSha256
+            release.sha256Url != null -> fetchSha256(release.sha256Url, release.version)
+                ?: throw IOException("Gagal memverifikasi checksum APK dari server")
+            else -> null
+        }
         val dir = File(ctx.cacheDir, "updates").apply { mkdirs() }
         dir.listFiles()?.forEach { it.delete() }
         val target = File(dir, safeApkName(release.apkName, release.version))
         val part = File(dir, "${target.name}.part")
 
         var conn: HttpURLConnection? = null
+        val cancelHook = corCtx[Job]?.invokeOnCompletion { cause ->
+            if (cause != null) runCatching { conn?.disconnect() }
+        }
         try {
             conn = openHttps(release.apkUrl, headers = mapOf("User-Agent" to "nGallery/${release.version}"))
             val code = conn.responseCode
@@ -137,6 +146,7 @@ object Updater {
             if (t is IOException) throw t
             throw IOException(t.message ?: "Unduhan pembaruan gagal", t)
         } finally {
+            cancelHook?.dispose()
             conn?.disconnect()
         }
     }
@@ -166,10 +176,10 @@ object Updater {
     private fun openHttps(initialUrl: String, headers: Map<String, String>): HttpURLConnection {
         var current = initialUrl
         for (hop in 0..MAX_REDIRECTS) {
-            val url = URL(current)
-            if (!url.protocol.equals("https", ignoreCase = true)) {
-                throw IOException("Menolak pengalihan non-HTTPS")
+            if (!isTrustedGitHubHttpsUrl(current)) {
+                throw IOException("Menolak pengalihan ke host tidak dipercaya")
             }
+            val url = URL(current)
             val conn = (url.openConnection() as HttpURLConnection).apply {
                 connectTimeout = CONNECT_TIMEOUT_MS
                 readTimeout = READ_TIMEOUT_MS
@@ -207,6 +217,9 @@ object Updater {
             throw IOException("Nama paket tidak cocok (${pkg.packageName})")
         }
         val installed = installedInfo(pm, ctx.packageName)
+        if (pkg.longVersionCode <= installed.longVersionCode) {
+            throw IOException("Versi APK tidak lebih baru dari aplikasi yang terpasang")
+        }
         val downloadedSigners = pkg.signingInfo?.apkContentsSigners?.toSet().orEmpty()
         val installedSigners = installed.signingInfo?.apkContentsSigners?.toSet().orEmpty()
         if (downloadedSigners.isEmpty() || downloadedSigners != installedSigners) {
