@@ -21,7 +21,9 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -50,6 +52,7 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.Velocity
@@ -340,6 +343,7 @@ fun ZoomImage(
     onDecoded: ((Bitmap) -> Unit)? = null,
 ) {
     val cr = LocalContext.current.contentResolver
+    val topInsetPx = WindowInsets.statusBars.getTop(LocalDensity.current).toFloat()
     val tap by rememberUpdatedState(onTap)
     val hold by rememberUpdatedState(onMotionHold)
 
@@ -424,17 +428,29 @@ fun ZoomImage(
                 }
             }
         }
-        if (zoomState.isZoomed) drawMinimap(bmp, zoomState)
+        if (zoomState.isZoomed) drawMinimap(bmp, zoomState, topInsetPx)
     }
 }
 
-private fun DrawScope.drawMinimap(base: Bitmap, st: ZoomState) {
-    val mw = 84.dp.toPx()
-    val mh = mw * st.fullH / st.fullW
+private fun DrawScope.drawMinimap(base: Bitmap, st: ZoomState, topInsetPx: Float) {
+    if (st.fullW <= 0 || st.fullH <= 0) return
+    val maxW = 84.dp.toPx()
+    val maxH = min(140.dp.toPx(), size.height * 0.28f)
+    if (maxH <= 0f) return
+    val ratio = st.fullH.toFloat() / st.fullW.toFloat()
+    val mw: Float
+    val mh: Float
+    if (maxW * ratio <= maxH) {
+        mw = maxW
+        mh = maxW * ratio
+    } else {
+        mh = maxH
+        mw = maxH / ratio
+    }
     val left = size.width - mw - 12.dp.toPx()
-    val top = 120.dp.toPx() // below the viewer top bar
+    val top = topInsetPx + 72.dp.toPx() // below status bar + viewer top bar
     val vis = visibleContentRect(st)
-    drawImage(base.asImageBitmap(), dstOffset = IntOffset(left.toInt(), top.toInt()), dstSize = IntSize(mw.toInt(), mh.toInt()), alpha = 0.85f)
+    drawImage(base.asImageBitmap(), dstOffset = IntOffset(left.toInt(), top.toInt()), dstSize = IntSize(mw.toInt().coerceAtLeast(1), mh.toInt().coerceAtLeast(1)), alpha = 0.85f)
     drawRect(Color.White, Offset(left, top), Size(mw, mh), style = Stroke(1.dp.toPx()))
     val vx = left + vis.left / st.fullW * mw
     val vy = top + vis.top / st.fullH * mh

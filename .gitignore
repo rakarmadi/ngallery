@@ -5,3 +5,4 @@ local.properties
 *.jks
 native/build/
 app/src/main/jniLibs/
+graphify-out/

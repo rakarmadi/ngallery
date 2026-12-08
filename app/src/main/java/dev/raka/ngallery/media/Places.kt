@@ -29,6 +29,8 @@ object Places {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var loaded = false
     private var running = false
+    private var pending: Pair<Context, List<MediaItem>>? = null
+    private var resetAfterRun = false
 
     private val _version = MutableStateFlow(0)
     /** Bumped when new places arrive; collectors re-filter. */
@@ -47,7 +49,10 @@ object Places {
     }
 
     fun ensureIndexing(ctx: Context, items: List<MediaItem>) {
-        synchronized(this) { if (running) return; running = true }
+        synchronized(this) {
+            if (running) { pending = ctx.applicationContext to items; return }
+            running = true
+        }
         scope.launch {
             try {
                 load(ctx)
@@ -62,7 +67,12 @@ object Places {
                 save(ctx)
             } finally {
                 _progress.value = null
-                synchronized(this) { running = false }
+                val next = synchronized(this) {
+                    running = false
+                    if (resetAfterRun) { resetAfterRun = false; reset() }
+                    pending.also { pending = null }
+                }
+                next?.let { (context, media) -> ensureIndexing(context, media) }
             }
         }
     }
@@ -73,12 +83,16 @@ object Places {
     }
 
     private suspend fun indexOne(ctx: Context, item: MediaItem) {
-        val latLon: DoubleArray? = runCatching {
-            ctx.contentResolver.openInputStream(MediaStore.setRequireOriginal(item.uri))?.use { s ->
+        val result = runCatching {
+            val stream = ctx.contentResolver.openInputStream(MediaStore.setRequireOriginal(item.uri))
+                ?: error("Cannot open media")
+            stream.use { s ->
                 val f = FloatArray(2)
                 if (ExifInterface(s).getLatLong(f)) doubleArrayOf(f[0].toDouble(), f[1].toDouble()) else null
             }
-        }.getOrNull()
+        }
+        if (result.isFailure) return // Retry on the next indexing pass, rather than caching an error as no GPS.
+        val latLon = result.getOrNull()
         if (latLon == null || (latLon[0] == 0.0 && latLon[1] == 0.0)) {
             put(item, null)
             return
@@ -86,7 +100,17 @@ object Places {
         val key = gridKey(latLon[0], latLon[1])
         val name = synchronized(geo) { geo[key] }
             ?: geocode(ctx, latLon)?.also { n -> synchronized(geo) { geo[key] = n } }
-        put(item, name)
+        if (name != null) put(item, name) // Geocoder failures are retryable.
+    }
+
+    /** Clears cached results, for example after location permission changes. */
+    @Synchronized
+    fun reset() {
+        if (running) resetAfterRun = true
+        loaded = true // Do not reload the old on-disk cache after invalidating it.
+        byId.clear()
+        synchronized(geo) { geo.clear() }
+        _version.value++
     }
 
     private fun gridKey(lat: Double, lon: Double): String =

@@ -90,7 +90,16 @@ class Vault(private val ctx: Context) {
     private val dir = File(ctx.filesDir, "vault").apply { mkdirs() }
     private val stateFile = File(ctx.noBackupFilesDir, "vault.json")
     val shareDir = File(ctx.cacheDir, "share")
-    private var state: JSONObject = runCatching { JSONObject(stateFile.readText()) }.getOrDefault(JSONObject())
+    private val stateRead = runCatching {
+        if (stateFile.exists()) JSONObject(stateFile.readText()).also {
+            require(it.has("pin") && it.has("salt") && it.has("iterations"))
+        } else {
+            check(dir.listFiles().isNullOrEmpty())
+            JSONObject()
+        }
+    }
+    val stateCorrupt = stateRead.isFailure
+    private var state: JSONObject = stateRead.getOrDefault(JSONObject())
 
     var setUp by mutableStateOf(state.has("pin"))
         private set
@@ -116,6 +125,7 @@ class Vault(private val ctx: Context) {
     // --- PIN / biometric ---------------------------------------------------------------------------------------
 
     fun createPin(pin: CharArray) {
+        check(!stateCorrupt && !setUp) { "Vault state unavailable or already configured" }
         val key = VaultCrypto.random(VaultCrypto.KEY)
         state = JSONObject()
         wrapPin(key, pin)
@@ -458,8 +468,11 @@ class Vault(private val ctx: Context) {
 
     private fun save() {
         val tmp = File(stateFile.path + ".tmp")
-        tmp.writeText(state.toString())
-        tmp.renameTo(stateFile)
+        tmp.outputStream().use { out ->
+            out.write(state.toString().toByteArray(Charsets.UTF_8))
+            out.fd.sync()
+        }
+        check(tmp.renameTo(stateFile)) { "Could not save vault state" }
     }
 
     companion object {

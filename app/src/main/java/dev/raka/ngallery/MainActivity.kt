@@ -16,7 +16,12 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.raka.ngallery.media.Places
+import dev.raka.ngallery.ui.clearOldPrivateShares
 import dev.raka.ngallery.ui.App
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import dev.raka.ngallery.ui.NGalleryTheme
 import dev.raka.ngallery.ui.Onboarding
 
@@ -35,11 +40,18 @@ class MainActivity : ComponentActivity() {
     val intentSender = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
         state?.onRequestResult(it.resultCode == RESULT_OK)
     }
-    private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { refreshAccess() }
+    private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        refreshAccess()
+        state?.repo?.refresh()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        lifecycleScope.launch(Dispatchers.IO) {
+            clearOldPrivateShares(cacheDir)
+            Updater.clearOldUpdates(cacheDir)
+        }
         refreshAccess()
         setContent {
             NGalleryTheme {
@@ -68,7 +80,15 @@ class MainActivity : ComponentActivity() {
 
     private fun granted(p: String) = checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
 
+    private var locationGranted: Boolean? = null
+
     private fun refreshAccess() {
+        val location = granted(Manifest.permission.ACCESS_MEDIA_LOCATION)
+        if (locationGranted != null && locationGranted != location) {
+            Places.reset()
+            state?.let { Places.ensureIndexing(applicationContext, it.all) }
+        }
+        locationGranted = location
         access = when {
             Build.VERSION.SDK_INT < 33 -> if (granted(Manifest.permission.READ_EXTERNAL_STORAGE)) Access.Full else Access.None
             granted(Manifest.permission.READ_MEDIA_IMAGES) && granted(Manifest.permission.READ_MEDIA_VIDEO) -> Access.Full
@@ -81,6 +101,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         refreshAccess()
+        state?.repo?.refresh()
     }
 
     // App to background or screen off: the locked folder locks (Vault decides about its own pickers/share sheets).
@@ -90,6 +111,8 @@ class MainActivity : ComponentActivity() {
     }
 
     // Before Compose focus handling, so shortcuts work without a focused node. Dialogs have their own windows.
+    // ComponentActivity marks this Android framework override as restricted; interception is needed before Compose focus handling.
+    @Suppress("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean =
         state?.onKey(event) == true || super.dispatchKeyEvent(event)
 }

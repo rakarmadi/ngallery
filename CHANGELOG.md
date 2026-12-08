@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.1-beta — 2026-12-08
+
+### Added
+
+- **In-app updates**: checks GitHub Releases (`rakarmadi/ngallery`) quietly once per day and manually from **Album → Pembaruan aplikasi** (or the wide sidebar), with HTTPS validation, SHA-256 checksum check, package name check, and signing certificate verification before invoking the system installer.
+- **Private share**: option to share a metadata-free re-encoded JPEG copy (up to 24 MP) alongside sharing the original file.
+- **Search filters**: exact duplicate detection (same size + SHA-256), Screenshot and GIF filters, and manual location reindexing via the search bar overflow menu.
+
+### Improved
+
+- **Vault & UI polish**: fixed `MoveToVaultDialog` viewport width overflow, added vertical scrolling to vault setup/unlock/export/change-PIN forms, clamped zoomed minimap height to status-bar insets, removed dead `Info` button in `VaultViewer`, unified Vault selection/badge/immersive chrome with the main gallery, improved media overlay scrim contrast and `48.dp` touch targets, and cleaned up internal API jargon from user-facing copy.
+
 ## 0.1.0-beta — 2026-10-14
 
 First beta release. Sideload distribution, arm64 only, optimized for Galaxy S26. Requires Android 11+. UI in Indonesian.

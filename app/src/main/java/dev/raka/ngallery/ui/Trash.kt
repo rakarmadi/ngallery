@@ -55,19 +55,21 @@ fun TrashScreen(s: AppState, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxSize()) {
         if (s.selection.isNotEmpty()) SelectionTopBar(s, list)
         else BrowseTopBar(s, "Sampah", "${Fmt.count(list.size)} item · ${Fmt.size(list.sumOf { it.size })}")
-        Surface(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-            shape = RoundedCornerShape(16.dp),
-            color = cs.surfaceContainer,
-        ) {
-            Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Icon(Icons.Filled.Info, null, tint = cs.primary)
-                Text(
-                    "Item dihapus permanen oleh sistem 30 hari setelah masuk sampah. " +
-                        "Sampah ini dipakai bersama aplikasi lain yang memakai MediaStore.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                )
+        if (list.isNotEmpty()) {
+            Surface(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                shape = RoundedCornerShape(16.dp),
+                color = cs.surfaceContainer,
+            ) {
+                Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Icon(Icons.Filled.Info, null, tint = cs.primary)
+                    Text(
+                        "Item dihapus permanen oleh sistem 30 hari setelah masuk sampah. " +
+                            "Sampah ini juga dipakai bersama aplikasi galeri lain.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
             }
         }
         Box(Modifier.weight(1f)) {

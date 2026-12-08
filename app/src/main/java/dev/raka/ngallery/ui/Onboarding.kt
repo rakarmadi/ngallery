@@ -4,7 +4,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
@@ -39,11 +37,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import dev.raka.ngallery.MainActivity
 
 /** Screen 0: shown while there is no media access. */
@@ -56,11 +52,8 @@ fun Onboarding(activity: MainActivity) {
         Box(Modifier.fillMaxSize().systemBarsPadding(), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 560.dp).fillMaxHeight().padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 20.dp)) {
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                    Box(
-                        Modifier.size(72.dp).clip(RoundedCornerShape(22.dp)).background(cs.primary),
-                        contentAlignment = Alignment.Center,
-                    ) { Icon(Icons.Filled.PhotoAlbum, null, Modifier.size(40.dp), tint = cs.onPrimary) }
-                    Text("Selamat datang di nGallery", Modifier.padding(top = 24.dp), style = MaterialTheme.typography.headlineMedium)
+                    Icon(Icons.Filled.PhotoAlbum, null, Modifier.size(36.dp), tint = cs.primary)
+                    Text("Selamat datang di nGallery", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.headlineMedium)
                     Text(
                         "Satu izin wajib. Izin opsional bisa diaktifkan nanti dari Pengaturan.",
                         Modifier.padding(top = 10.dp, bottom = 20.dp),
@@ -68,13 +61,14 @@ fun Onboarding(activity: MainActivity) {
                     )
                     Perm(
                         Icons.Filled.Image, "Wajib", "Foto dan video",
-                        "READ_MEDIA_IMAGES + READ_MEDIA_VIDEO. Pilih \"Izinkan semua\". " +
-                            "Kalau pilih sebagian, nGallery hanya menampilkan item yang dipilih.",
+                        "Pilih \"Izinkan semua\" agar seluruh foto dan video tampil. " +
+                            "Jika pilih sebagian, nGallery hanya menampilkan item yang dipilih.",
+                        required = true,
                     )
                     if (Build.VERSION.SDK_INT >= 31) {
                         Perm(
                             Icons.Filled.Edit, "Opsional", "Kelola media",
-                            "MANAGE_MEDIA. Hapus, pindah ke sampah, dan favorit langsung jalan tanpa dialog konfirmasi sistem setiap kali.",
+                            "Hapus, pindah ke sampah, dan favorit langsung berjalan tanpa dialog konfirmasi sistem setiap kali.",
                         ) {
                             if (activity.canManageMedia) Icon(Icons.Filled.CheckCircle, "Aktif", tint = cs.primary)
                             else TextButton(onClick = { activity.requestManageMedia() }) { Text("Aktifkan") }
@@ -105,17 +99,16 @@ private fun openAppSettings(activity: MainActivity) {
 }
 
 @Composable
-private fun Perm(icon: ImageVector, tag: String, title: String, text: String, trailing: @Composable () -> Unit = {}) {
+private fun Perm(icon: ImageVector, tag: String, title: String, text: String, required: Boolean = false, trailing: @Composable () -> Unit = {}) {
     val cs = MaterialTheme.colorScheme
     HorizontalDivider()
-    Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        Box(
-            Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(cs.primary.copy(alpha = 0.15f)),
-            contentAlignment = Alignment.Center,
-        ) { Icon(icon, null, tint = cs.primary) }
-        Column(Modifier.weight(1f)) {
-            Text(tag.uppercase(), color = cs.primary, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
-            Text(title, fontWeight = FontWeight.SemiBold)
+    Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Icon(icon, null, Modifier.padding(top = 2.dp).size(24.dp), tint = cs.onSurfaceVariant)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text(tag, style = MaterialTheme.typography.labelMedium, color = if (required) cs.primary else cs.onSurfaceVariant)
+            }
             Text(text, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
         }
         trailing()

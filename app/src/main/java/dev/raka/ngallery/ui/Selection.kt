@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -28,6 +29,7 @@ import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -39,6 +41,8 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -149,12 +153,16 @@ private fun moveItems(s: AppState, items: List<MediaItem>, path: String) {
 }
 
 /** Contextual top bar (screen 2): "N dipilih" + total size + select-all of the visible list. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SelectionTopBar(s: AppState, items: List<MediaItem>, modifier: Modifier = Modifier) {
-    Surface(modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainer) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { s.selection.clear() }) { Icon(Icons.Filled.Close, "Batal") }
-            Column(Modifier.weight(1f).padding(start = 8.dp)) {
+    TopAppBar(
+        modifier = modifier,
+        windowInsets = WindowInsets(0),
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        navigationIcon = { IconButton(onClick = { s.selection.clear() }) { Icon(Icons.Filled.Close, "Batal") } },
+        title = {
+            Column {
                 Text("${Fmt.count(s.selection.size)} dipilih", style = MaterialTheme.typography.titleMedium)
                 Text(
                     Fmt.size(s.selection.values.sumOf { it.size }),
@@ -162,17 +170,19 @@ fun SelectionTopBar(s: AppState, items: List<MediaItem>, modifier: Modifier = Mo
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+        },
+        actions = {
             IconButton(onClick = { items.forEach { s.selection[it.id] = it } }) {
                 Icon(Icons.Filled.SelectAll, "Pilih semua")
             }
-        }
-    }
+        },
+    )
 }
 
 /** Bottom action bar in selection mode. [trashMode] = inside the trash screen (Pulihkan / Hapus permanen). */
 @Composable
 fun SelectionActionBar(s: AppState, trashMode: Boolean, modifier: Modifier = Modifier) {
-    val ctx = LocalContext.current
+    var shareSelection by remember { mutableStateOf<List<MediaItem>?>(null) }
     var showMove by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
 
@@ -187,7 +197,10 @@ fun SelectionActionBar(s: AppState, trashMode: Boolean, modifier: Modifier = Mod
                 Action(Icons.Filled.RestoreFromTrash, "Pulihkan") { restoreItems(s, sel()) }
                 Action(Icons.Filled.DeleteForever, "Hapus permanen", danger = true) { confirmDelete = true }
             } else {
-                Action(Icons.Filled.Share, "Bagikan") { shareItems(ctx, sel()) }
+                Action(Icons.Filled.Share, "Bagikan") {
+                    val chosen = sel()
+                    if (canPrivateShare(chosen)) shareSelection = chosen else shareItems(s.activity, chosen)
+                }
                 Action(Icons.Filled.Star, "Favorit") { toggleFavorite(s, sel()) }
                 Action(Icons.Filled.Lock, "Kunci") { lockItems(s, sel()) }
                 Action(Icons.AutoMirrored.Filled.DriveFileMove, "Pindah") { showMove = true }
@@ -196,6 +209,7 @@ fun SelectionActionBar(s: AppState, trashMode: Boolean, modifier: Modifier = Mod
         }
     }
 
+    shareSelection?.let { items -> ShareOptions(s, items) { shareSelection = null } }
     if (showMove) {
         AlbumPickerDialog(s, onDismiss = { showMove = false }) { path ->
             showMove = false

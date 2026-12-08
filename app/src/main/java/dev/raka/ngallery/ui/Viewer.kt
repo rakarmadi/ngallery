@@ -140,6 +140,7 @@ fun Viewer(s: AppState, req: ViewerRequest) {
     val current = items[pager.currentPage.coerceIn(0, items.lastIndex)]
     var chrome by remember { mutableStateOf(true) }
     var detail by remember { mutableStateOf<MediaItem?>(null) }
+    var shareItem by remember { mutableStateOf<MediaItem?>(null) }
     var playing by remember { mutableStateOf<MediaItem?>(null) }
     var motion by remember { mutableStateOf<Pair<MediaItem, LongRange>?>(null) }
     var menu by remember { mutableStateOf(false) }
@@ -270,7 +271,9 @@ fun Viewer(s: AppState, req: ViewerRequest) {
                     Modifier.fillMaxWidth().background(Color.Black.copy(alpha = .55f)).navigationBarsPadding().padding(vertical = 6.dp),
                     horizontalArrangement = Arrangement.SpaceAround,
                 ) {
-                    BarAction(Icons.Filled.Share, "Bagikan") { shareItems(ctx, listOf(current)) }
+                    BarAction(Icons.Filled.Share, "Bagikan") {
+                        if (canPrivateShare(listOf(current))) shareItem = current else shareItems(ctx, listOf(current))
+                    }
                     BarAction(if (current.favorite) Icons.Filled.Star else Icons.Filled.StarBorder, "Favorit") { toggleFavorite(s, listOf(current)) }
                     BarAction(Icons.Filled.Edit, "Edit") {
                         val i = Intent(Intent.ACTION_EDIT).setDataAndType(current.uri, current.mime)
@@ -284,6 +287,7 @@ fun Viewer(s: AppState, req: ViewerRequest) {
         }
     }
     detail?.let { DetailSheet(s, it) { detail = null } }
+    shareItem?.let { ShareOptions(s, listOf(it)) { shareItem = null } }
 }
 
 @Composable
@@ -296,13 +300,20 @@ private fun VideoPage(item: MediaItem, onTap: () -> Unit, onPlay: () -> Unit) {
                 it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Fit,
             )
         }
-        IconButton(onPlay, Modifier.size(72.dp).clip(CircleShape).background(Color.Black.copy(alpha = .45f))) {
-            Icon(Icons.Filled.PlayArrow, "Putar", Modifier.size(44.dp), tint = Color.White)
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            IconButton(onPlay, Modifier.size(72.dp).clip(CircleShape).background(Color.Black.copy(alpha = .45f))) {
+                Icon(Icons.Filled.PlayArrow, "Putar", Modifier.size(44.dp), tint = Color.White)
+            }
+            Text(
+                Fmt.duration(item.durationMs),
+                Modifier.clip(CircleShape).background(Color.Black.copy(alpha = .45f)).padding(horizontal = 10.dp, vertical = 4.dp),
+                color = Color.White,
+                style = MaterialTheme.typography.labelLarge,
+            )
         }
-        Text(
-            Fmt.duration(item.durationMs), Modifier.align(Alignment.Center).padding(top = 150.dp),
-            color = Color.White, style = MaterialTheme.typography.labelLarge,
-        )
     }
 }
 

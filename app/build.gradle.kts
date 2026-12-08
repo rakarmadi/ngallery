@@ -15,8 +15,9 @@ android {
         applicationId = "dev.raka.ngallery"
         minSdk = 30
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0-beta"
+        versionCode = 2
+        versionName = "0.1.1-beta"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Target device is Galaxy S26: arm64 only. -Pngallery.emulator adds x86_64 (e.g. baseline profile on the emulator).
         ndk {
             abiFilters += "arm64-v8a"
@@ -74,4 +75,6 @@ dependencies {
     implementation(libs.media3.ui.compose)
     baselineProfile(project(":baselineprofile"))
     testImplementation(libs.junit)
+    androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation(libs.androidx.test.runner)
 }

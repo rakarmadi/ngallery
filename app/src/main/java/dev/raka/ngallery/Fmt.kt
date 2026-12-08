@@ -81,4 +81,9 @@ class Prefs(ctx: Context) {
     var manageHintDismissed: Boolean
         get() = sp.getBoolean("manageHintDismissed", false)
         set(v) = sp.edit().putBoolean("manageHintDismissed", v).apply()
+
+    /** Epoch millis of the last completed GitHub Releases update check. */
+    var lastUpdateCheck: Long
+        get() = sp.getLong("lastUpdateCheck", 0L)
+        set(v) = sp.edit().putLong("lastUpdateCheck", v).apply()
 }

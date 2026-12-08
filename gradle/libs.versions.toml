@@ -9,6 +9,7 @@ profileinstaller = "1.4.0"
 baselineprofile = "1.5.0"
 benchmark = "1.5.0"
 junitExt = "1.3.0"
+testRunner = "1.7.0"
 junit = "4.13.2"
 media3 = "1.11.1"
 
@@ -24,6 +25,7 @@ media3-exoplayer = { group = "androidx.media3", name = "media3-exoplayer", versi
 media3-ui-compose = { group = "androidx.media3", name = "media3-ui-compose", version.ref = "media3" }
 benchmark-macro = { group = "androidx.benchmark", name = "benchmark-macro-junit4", version.ref = "benchmark" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitExt" }
+androidx-test-runner = { group = "androidx.test", name = "runner", version.ref = "testRunner" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 
 [plugins]

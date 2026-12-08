@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -16,7 +17,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -36,6 +37,7 @@ import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PhotoAlbum
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -64,7 +66,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import dev.raka.ngallery.AppState
 import dev.raka.ngallery.Fmt
 import dev.raka.ngallery.Screen
@@ -102,6 +103,7 @@ fun App(s: AppState) {
             SnackbarHost(s.snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 96.dp))
         }
         s.moveToVault?.let { MoveToVaultDialog(s, it) }
+        s.updateDialog?.let { UpdateDialog(s, it) { s.updateDialog = null } }
     }
 }
 
@@ -206,16 +208,21 @@ private fun Sidebar(s: AppState, modifier: Modifier) {
         item { SideHeader("Utilitas") }
         item { SideItem(Icons.Filled.Lock, "Folder terkunci", null, false) { s.push(Screen.Vault) } }
         item { SideItem(Icons.Filled.Delete, "Sampah", trash, inTrash(s)) { show(Screen.Filtered(Filter.Trash)) } }
+        item {
+            val label = s.availableUpdate?.let { "Pembaruan (${it.version})" }
+                ?: if (s.checkingUpdate) "Memeriksa…" else "Pembaruan"
+            SideItem(Icons.Filled.SystemUpdate, label, null, false) { s.checkForUpdates(manual = true) }
+        }
     }
 }
 
 @Composable
 private fun SideHeader(text: String) {
     Text(
-        text.uppercase(),
+        text,
         Modifier.padding(start = 10.dp, top = 12.dp, bottom = 4.dp),
-        fontSize = 11.sp,
-        letterSpacing = 0.6.sp,
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
@@ -288,7 +295,7 @@ private fun Details(item: MediaItem) {
 private fun StatusBar() {
     Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainer) {
         Row(
-            Modifier.height(30.dp).padding(horizontal = 14.dp),
+            Modifier.heightIn(min = 30.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(18.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -309,10 +316,9 @@ private fun Shortcut(keys: String, label: String) {
         Text(
             keys,
             Modifier.border(1.dp, cs.outlineVariant, RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp),
-            fontFamily = FontFamily.Monospace,
-            fontSize = 11.sp,
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
         )
-        Text(label, fontSize = 12.sp, color = cs.onSurfaceVariant)
+        Text(label, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
     }
 }
 

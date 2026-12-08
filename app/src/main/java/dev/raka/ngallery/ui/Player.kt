@@ -47,6 +47,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -384,11 +385,12 @@ fun VideoPlayer(
                 pill,
                 Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 110.dp)
+                    .statusBarsPadding()
+                    .padding(top = 64.dp)
                     .background(Color.Black.copy(alpha = .6f), CircleShape)
                     .padding(horizontal = 14.dp, vertical = 6.dp),
                 color = Color.White,
-                fontSize = 12.5.sp,
+                style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
             )
         }
@@ -404,9 +406,9 @@ fun VideoPlayer(
         ) {
             IconButton(onClick = { back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali", tint = Color.White) }
             Column(Modifier.weight(1f).padding(start = 4.dp)) {
-                Text(title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(title, color = Color.White, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val sub = listOf(subtitle, formatLabel).filter { it.isNotBlank() }.joinToString(" · ")
-                if (sub.isNotEmpty()) Text(sub, color = Color.White.copy(alpha = .75f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (sub.isNotEmpty()) Text(sub, color = Color.White.copy(alpha = .75f), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (!vault) {
                 IconButton(onClick = { runCatching { activity.enterPictureInPictureMode(pipParams()) } }) {
@@ -445,7 +447,7 @@ fun VideoPlayer(
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val shown = scrub?.let { (it * duration).toLong() } ?: position
-                Text("${Fmt.duration(shown)} / ${Fmt.duration(duration)}", Modifier.weight(1f), color = Color.White, fontSize = 12.sp)
+                Text("${Fmt.duration(shown)} / ${Fmt.duration(duration)}", Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.bodySmall)
                 Box {
                     SmallButton(Icons.Filled.Speed, "Kecepatan") { menu = "speed" }
                     DropdownMenu(expanded = menu == "speed", onDismissRequest = { menu = null }) {
@@ -505,7 +507,7 @@ private fun RoundButton(icon: ImageVector, label: String, size: Dp, onClick: () 
 
 @Composable
 private fun SmallButton(icon: ImageVector, label: String, onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.size(36.dp)) {
+    IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
         Icon(icon, label, Modifier.size(20.dp), tint = Color.White)
     }
 }

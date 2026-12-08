@@ -7,6 +7,8 @@ An Android gallery optimized for Galaxy S26 (arm64, sideload). Built with Kotlin
 ```sh
 ./gradlew :app:assembleRelease     # app/build/outputs/apk/release/app-release.apk
 ./gradlew :app:testDebugUnitTest
+./gradlew :app:lintDebug
+./gradlew :app:connectedDebugAndroidTest   # requires a connected device/emulator
 ```
 
 Release builds include only `arm64-v8a`; debug builds also include `x86_64` for emulators. The app has no native code of its own.
@@ -32,6 +34,8 @@ ANDROID_SERIAL=emulator-5554 ./gradlew -Pngallery.emulator :app:generateReleaseB
 
 Generated profiles go to `app/src/release/generated/baselineProfiles/`. Commit them and regenerate after major UI changes.
 
+`GalleryBenchmark` in `baselineprofile/` measures cold start and timeline frame timing. Run the benchmark on a physical device with media access and a representative library, e.g. `ANDROID_SERIAL=<device> ./gradlew :baselineprofile:connectedBenchmarkReleaseAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=dev.raka.ngallery.baselineprofile.GalleryBenchmark`. Record device, Android version, media count, and results before comparing changes. Benchmark installation can replace an existing app build; back up the locked folder first.
+
 ## Design
 
 `mockup/index.html` is the reviewed UI spec (15 screens, open it in a browser).
@@ -40,7 +44,13 @@ Generated profiles go to `app/src/release/generated/baselineProfiles/`. Commit t
 - `ui/` — timeline grid, albums, trash, search, viewer (tiled zoom for 200 MP photos, Ultra HDR window mode), video player (Media3, gestures, PiP), locked folder, wide layout for DeX (≥ 840dp).
 - `vault/` — the locked folder.
 
+Search includes exact duplicate detection (same file size and SHA-256; unreadable files are reported), GIF and screenshot filters, and a manual location reindex. Duplicate detection reads candidate files and never deletes anything automatically.
+
+Sharing from the viewer or selection offers the original or a metadata-free JPEG copy. The latter re-encodes JPEG photos up to 24 MP, so quality may change and HDR/motion data are discarded; video and other formats are not supported. Temporary copies remain in app cache for at least 24 hours and are cleaned on a subsequent app launch or share. Original files are unchanged.
+
 With the optional **Kelola media** special access (`MANAGE_MEDIA`, Android 12+), trash, favorite, delete, and move run without a system confirmation dialog.
+
+In-app updates check GitHub Releases (`rakarmadi/ngallery`) quietly once per day and on demand from **Album → Pembaruan aplikasi** (or the wide sidebar). Downloaded APKs are verified for HTTPS transport, SHA-256 digest (asset digest or `.apk.sha256` sidecar), package name, and matching signing certificate before invoking the system installer.
 
 ## Locked folder
 

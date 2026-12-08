@@ -55,6 +55,9 @@ class MediaRepo(ctx: Context) {
     /** Bumped on any MediaStore change (debounced 300 ms). Screens re-query when it changes. */
     val version: StateFlow<Int> = _version
 
+    /** Refresh after returning from Android's permission/settings screens. */
+    fun refresh() { _version.value++ }
+
     private val main = Handler(Looper.getMainLooper())
     private val bump = Runnable { _version.value++ }
     private val observer = object : ContentObserver(main) {

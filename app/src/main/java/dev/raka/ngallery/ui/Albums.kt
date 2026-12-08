@@ -1,6 +1,5 @@
 package dev.raka.ngallery.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -8,10 +7,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -29,15 +28,18 @@ import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Screenshot
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -80,26 +82,33 @@ internal fun albumIcon(name: String): ImageVector = when {
 }
 
 /** Simple top bar used by stack screens (back + title + count). */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun BrowseTopBar(s: AppState, title: String, subtitle: String? = null, back: Boolean = true) {
-    Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (back) {
-            IconButton(onClick = { s.onBack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali") }
-        }
-        Column(Modifier.padding(start = if (back) 0.dp else 16.dp)) {
-            Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (subtitle != null) {
-                Text(
-                    subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+    TopAppBar(
+        windowInsets = WindowInsets(0),
+        navigationIcon = {
+            if (back) {
+                IconButton(onClick = { s.onBack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali") }
             }
-        }
-    }
+        },
+        title = {
+            Column {
+                Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (subtitle != null) {
+                    Text(
+                        subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        },
+    )
 }
 
 /** Screen 3: albums tab. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AlbumsTab(s: AppState, modifier: Modifier = Modifier) {
     var pinVersion by remember { mutableIntStateOf(0) }
@@ -111,10 +120,11 @@ fun AlbumsTab(s: AppState, modifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
 
     Column(modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Album", Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.headlineSmall)
-            IconButton(onClick = { newAlbum = true }) { Icon(Icons.Filled.Add, "Album baru") }
-        }
+        TopAppBar(
+            windowInsets = WindowInsets(0),
+            title = { Text("Album") },
+            actions = { IconButton(onClick = { newAlbum = true }) { Icon(Icons.Filled.Add, "Album baru") } },
+        )
         LazyVerticalGrid(
             columns = GridCells.Adaptive(160.dp), // 2 columns on a phone, more on wide screens
             modifier = Modifier.fillMaxSize(),
@@ -129,26 +139,41 @@ fun AlbumsTab(s: AppState, modifier: Modifier = Modifier) {
                     Modifier.padding(start = 10.dp, top = 16.dp, bottom = 6.dp),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
-                    color = cs.primary,
+                    color = cs.onSurfaceVariant,
                 )
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
-                UtilRow(Icons.Filled.Star, "Favorit", "${Fmt.count(favCount)} item", Color(0xFFF59E0B)) {
+                UtilRow(Icons.Filled.Star, "Favorit", "${Fmt.count(favCount)} item", cs.onSurfaceVariant) {
                     s.push(Screen.Filtered(Filter.Favorites))
                 }
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
-                UtilRow(Icons.Filled.Movie, "Video", "${Fmt.count(videos.size)} item · ${Fmt.size(videos.sumOf { it.size })}", cs.primary) {
+                UtilRow(Icons.Filled.Movie, "Video", "${Fmt.count(videos.size)} item · ${Fmt.size(videos.sumOf { it.size })}", cs.onSurfaceVariant) {
                     s.push(Screen.Filtered(Filter.Videos))
                 }
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
-                UtilRow(Icons.Filled.Lock, "Folder terkunci", "Terkunci", Color(0xFF16A34A)) { s.push(Screen.Vault) }
+                UtilRow(Icons.Filled.Lock, "Folder terkunci", "Terkunci", cs.onSurfaceVariant) { s.push(Screen.Vault) }
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
                 UtilRow(Icons.Filled.Delete, "Sampah", "${Fmt.count(trashCount)} item · dihapus permanen setelah 30 hari", cs.error) {
                     s.push(Screen.Filtered(Filter.Trash))
                 }
+            }
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                val rel = s.availableUpdate
+                val sub = when {
+                    s.checkingUpdate -> "Memeriksa pembaruan…"
+                    rel != null -> "Versi ${rel.version} tersedia"
+                    s.appVersion.isNotEmpty() -> "Versi ${s.appVersion}"
+                    else -> "Periksa rilis terbaru"
+                }
+                UtilRow(
+                    Icons.Filled.SystemUpdate,
+                    "Pembaruan aplikasi",
+                    sub,
+                    if (rel != null) cs.primary else cs.onSurfaceVariant,
+                ) { s.checkForUpdates(manual = true) }
             }
         }
     }
@@ -223,12 +248,9 @@ private fun UtilRow(icon: ImageVector, title: String, subtitle: String, color: C
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 56.dp).padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Box(
-            Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(color.copy(alpha = 0.15f)),
-            contentAlignment = Alignment.Center,
-        ) { Icon(icon, null, tint = color) }
+        Icon(icon, null, Modifier.size(24.dp), tint = color)
         Column {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

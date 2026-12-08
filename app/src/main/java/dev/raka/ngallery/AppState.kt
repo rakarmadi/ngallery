@@ -1,6 +1,8 @@
 package dev.raka.ngallery
 
 import android.app.PendingIntent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.view.KeyEvent
 import androidx.activity.result.IntentSenderRequest
 import androidx.compose.material3.SnackbarHostState
@@ -17,9 +19,12 @@ import dev.raka.ngallery.media.MediaRepo
 import dev.raka.ngallery.ui.browseKey
 import dev.raka.ngallery.ui.viewerKey
 import dev.raka.ngallery.vault.Vault
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class Tab { Photos, Albums, Search }
 
@@ -56,11 +61,77 @@ class AppState(val activity: MainActivity) {
     /** Non-null shows the "move to locked folder" dialog (owned by vault UI). */
     var moveToVault by mutableStateOf<List<MediaItem>?>(null)
 
+    /** Latest GitHub release ahead of [appVersion], if found. */
+    var availableUpdate by mutableStateOf<Updater.Release?>(null)
+        private set
+    var checkingUpdate by mutableStateOf(false)
+        private set
+    /** Non-null shows the in-app update dialog. */
+    var updateDialog by mutableStateOf<Updater.Release?>(null)
+
+    val appVersion: String by lazy {
+        runCatching {
+            val pm = activity.packageManager
+            val info = if (Build.VERSION.SDK_INT >= 33) {
+                pm.getPackageInfo(activity.packageName, PackageManager.PackageInfoFlags.of(0))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getPackageInfo(activity.packageName, 0)
+            }
+            info.versionName.orEmpty()
+        }.getOrDefault("")
+    }
+
     init {
         scope.launch {
             repo.version.collectLatest {
-                all = repo.query(Filter.All)
-                loaded = true
+                try {
+                    all = repo.query(Filter.All)
+                    loaded = true
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    android.util.Log.w("nGallery", "MediaStore query failed", e)
+                    snack("Gagal memuat galeri. Periksa izin media.")
+                }
+            }
+        }
+        // Quietly check GitHub Releases at most once per day.
+        scope.launch(Dispatchers.IO) {
+            if (System.currentTimeMillis() - prefs.lastUpdateCheck >= 86_400_000L && appVersion.isNotEmpty()) {
+                runCatching { Updater.check(appVersion) }.onSuccess { rel ->
+                    prefs.lastUpdateCheck = System.currentTimeMillis()
+                    if (rel != null) withContext(Dispatchers.Main) { availableUpdate = rel }
+                }
+            }
+        }
+    }
+
+    fun checkForUpdates(manual: Boolean = true) {
+        if (checkingUpdate) return
+        val existing = availableUpdate
+        if (manual && existing != null) {
+            updateDialog = existing
+            return
+        }
+        if (appVersion.isEmpty()) {
+            if (manual) snack("Versi aplikasi tidak diketahui")
+            return
+        }
+        checkingUpdate = true
+        scope.launch {
+            val r = runCatching { Updater.check(appVersion) }
+            checkingUpdate = false
+            r.onSuccess { rel ->
+                prefs.lastUpdateCheck = System.currentTimeMillis()
+                availableUpdate = rel
+                if (rel != null) {
+                    if (manual) updateDialog = rel
+                } else if (manual) {
+                    snack("nGallery $appVersion sudah terbaru")
+                }
+            }.onFailure {
+                if (manual) snack(it.message ?: "Gagal memeriksa pembaruan")
             }
         }
     }

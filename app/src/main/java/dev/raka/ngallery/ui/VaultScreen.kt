@@ -22,31 +22,33 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Circle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Fingerprint
@@ -69,8 +71,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -94,6 +94,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -150,6 +151,11 @@ fun VaultScreen(s: AppState) {
     var onboarding by remember { mutableStateOf(!v.setUp) }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         when {
+            v.stateCorrupt -> Column(Modifier.fillMaxSize().statusBarsPadding().padding(24.dp)) {
+                IconButton({ s.onBack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali") }
+                Text("Data folder terkunci tidak dapat dibaca", style = MaterialTheme.typography.headlineSmall)
+                Text("Jangan hapus data aplikasi atau buat ulang folder. Simpan data perangkat dan gunakan backup .ngv jika tersedia.", Modifier.padding(top = 12.dp))
+            }
             onboarding -> VaultSetup(s) { onboarding = false }
             !v.unlocked -> VaultUnlock(s, Modifier.fillMaxSize())
             else -> VaultContents(s)
@@ -174,53 +180,64 @@ private fun VaultSetup(s: AppState, onFinish: () -> Unit) {
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(24.dp)) {
         when (stage) {
             SetupStage.Intro -> {
-                IconButton({ s.onBack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali") }
-                Logo(Icons.Filled.Lock)
-                Text("Folder terkunci", style = MaterialTheme.typography.headlineMedium)
-                Text(
-                    "Foto dan video di sini dienkripsi dan disembunyikan dari aplikasi lain.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp, bottom = 20.dp),
-                )
-                Perm(Icons.Filled.Lock, "PIN khusus nGallery", "Terpisah dari PIN HP. Orang yang tahu PIN HP-mu tetap tidak bisa membuka folder ini. Sidik jari bisa jadi jalan pintas.")
-                Perm(Icons.Filled.VisibilityOff, "Tersembunyi dari aplikasi lain", "Item dihapus dari MediaStore. Tidak tampil di Galeri Samsung, WhatsApp, atau file manager.")
-                Perm(Icons.Filled.Warning, "Backup manual", "Uninstall, hapus data app, reset HP, atau lupa PIN = isi hilang. Ekspor backup .ngv secara berkala.", warn = true)
-                Spacer(Modifier.weight(1f))
-                Button({ stage = SetupStage.Create; msg = "Jangan pakai PIN yang sama dengan PIN HP." }, Modifier.fillMaxWidth().height(48.dp)) { Text("Siapkan") }
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                    IconButton({ s.onBack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali") }
+                    Logo(Icons.Filled.Lock)
+                    Text("Folder terkunci", style = MaterialTheme.typography.headlineMedium)
+                    Text(
+                        "Foto dan video di sini dienkripsi dan disembunyikan dari aplikasi lain.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp, bottom = 20.dp),
+                    )
+                    Perm(Icons.Filled.Lock, "PIN khusus nGallery", "Terpisah dari PIN HP. Orang yang tahu PIN HP-mu tetap tidak bisa membuka folder ini. Sidik jari bisa jadi jalan pintas.")
+                    Perm(Icons.Filled.VisibilityOff, "Tersembunyi dari aplikasi lain", "Tidak tampil di aplikasi galeri lain, aplikasi pesan, atau pengelola file.")
+                    Perm(Icons.Filled.Warning, "Backup manual", "Uninstall, hapus data app, reset HP, atau lupa PIN = isi hilang. Ekspor backup .ngv secara berkala.", warn = true)
+                }
+                Button(
+                    { stage = SetupStage.Create; msg = "Jangan pakai PIN yang sama dengan PIN HP." },
+                    Modifier.fillMaxWidth().padding(top = 12.dp).height(48.dp),
+                ) { Text("Siapkan") }
             }
             SetupStage.Create, SetupStage.Confirm -> {
-                Spacer(Modifier.weight(1f))
-                PinPad(
-                    onDone = { p ->
-                        if (stage == SetupStage.Create) {
-                            first = p; msg = "Ketik sekali lagi untuk konfirmasi."; stage = SetupStage.Confirm
-                        } else if (p != first) {
-                            first = ""; msg = "PIN tidak sama. Ulangi dari awal."; stage = SetupStage.Create
-                        } else {
-                            busy = true
-                            scope.launch {
-                                withContext(Dispatchers.Default) { v.createPin(p.toCharArray()) }
-                                busy = false
-                                if (biometricAvailable(s.activity)) stage = SetupStage.Bio else onFinish()
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    PinPad(
+                        onDone = { p ->
+                            if (stage == SetupStage.Create) {
+                                first = p; msg = "Ketik sekali lagi untuk konfirmasi."; stage = SetupStage.Confirm
+                            } else if (p != first) {
+                                first = ""; msg = "PIN tidak sama. Ulangi dari awal."; stage = SetupStage.Create
+                            } else {
+                                busy = true
+                                scope.launch {
+                                    withContext(Dispatchers.Default) { v.createPin(p.toCharArray()) }
+                                    busy = false
+                                    if (biometricAvailable(s.activity)) stage = SetupStage.Bio else onFinish()
+                                }
                             }
-                        }
-                    },
-                    title = if (stage == SetupStage.Create) "Buat PIN nGallery" else "Ulangi PIN",
-                    message = if (busy) "Menyiapkan…" else msg,
-                    enabled = !busy,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.weight(1f))
+                        },
+                        title = if (stage == SetupStage.Create) "Buat PIN nGallery" else "Ulangi PIN",
+                        message = if (busy) "Menyiapkan…" else msg,
+                        enabled = !busy,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
             SetupStage.Bio -> {
-                Spacer(Modifier.weight(1f))
-                Logo(Icons.Filled.Fingerprint)
-                Text("Buka dengan sidik jari?", style = MaterialTheme.typography.headlineSmall)
-                Text(
-                    "Sidik jari jadi jalan pintas. PIN nGallery tetap bisa dipakai. Kalau ada sidik jari baru di Settings, fitur ini mati otomatis.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp),
-                )
-                Spacer(Modifier.weight(1f))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Logo(Icons.Filled.Fingerprint)
+                    Text("Buka dengan sidik jari?", style = MaterialTheme.typography.headlineSmall)
+                    Text(
+                        "Sidik jari jadi jalan pintas. PIN nGallery tetap bisa dipakai. Kalau ada sidik jari baru di Settings, fitur ini mati otomatis.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp),
+                    )
+                }
+                Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(onFinish, Modifier.weight(1f)) { Text("Lewati") }
                     Button({ enrollBio(s, onFinish) }, Modifier.weight(1f)) { Text("Aktifkan") }
                 }
@@ -242,22 +259,17 @@ private fun enrollBio(s: AppState, after: () -> Unit) {
 
 @Composable
 private fun Logo(icon: ImageVector) {
-    Box(
-        Modifier.padding(vertical = 20.dp).size(72.dp).clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.primary),
-        contentAlignment = Alignment.Center,
-    ) { Icon(icon, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onPrimary) }
+    Icon(icon, null, Modifier.padding(vertical = 16.dp).size(36.dp), tint = MaterialTheme.colorScheme.primary)
 }
 
 @Composable
 private fun Perm(icon: ImageVector, title: String, text: String, warn: Boolean = false) {
     HorizontalDivider()
-    Row(Modifier.padding(vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        val c = if (warn) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-        Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(c.copy(alpha = .15f)), contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = c)
-        }
+    Row(Modifier.padding(vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        val c = if (warn) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+        Icon(icon, null, Modifier.padding(top = 2.dp).size(24.dp), tint = c)
         Column {
-            Text(title, fontWeight = FontWeight.SemiBold)
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -265,6 +277,7 @@ private fun Perm(icon: ImageVector, title: String, text: String, warn: Boolean =
 
 // --- unlock (mockup 9) ----------------------------------------------------------------------------------------------
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun VaultUnlock(s: AppState, modifier: Modifier, compact: Boolean = false) {
     val v = s.vault
@@ -282,18 +295,7 @@ private fun VaultUnlock(s: AppState, modifier: Modifier, compact: Boolean = fals
     }
     LaunchedEffect(Unit) { if (bio && !waiting) fingerprint() }
 
-    Column(modifier.then(if (compact) Modifier else Modifier.statusBarsPadding().navigationBarsPadding()), horizontalAlignment = Alignment.CenterHorizontally) {
-        if (!compact) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton({ s.onBack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali") }
-                Text("Folder terkunci", style = MaterialTheme.typography.titleLarge)
-            }
-            Spacer(Modifier.weight(1f))
-            Box(Modifier.size(56.dp).clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.Lock, null, tint = MaterialTheme.colorScheme.onPrimary)
-            }
-            Spacer(Modifier.height(16.dp))
-        }
+    val pad: @Composable () -> Unit = {
         PinPad(
             onDone = { p ->
                 busy = true
@@ -316,7 +318,26 @@ private fun VaultUnlock(s: AppState, modifier: Modifier, compact: Boolean = fals
             enabled = !busy && !waiting,
             onFingerprint = if (bio) ({ fingerprint() }) else null,
         )
-        if (!compact) Spacer(Modifier.weight(1f))
+    }
+
+    if (compact) {
+        Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) { pad() }
+    } else {
+        Scaffold(
+            modifier = modifier,
+            topBar = {
+                TopAppBar(
+                    navigationIcon = { IconButton({ s.onBack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali") } },
+                    title = { Text("Folder terkunci") },
+                )
+            },
+        ) { ip ->
+            Column(
+                Modifier.fillMaxSize().padding(ip).verticalScroll(rememberScrollState()).padding(vertical = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) { pad() }
+        }
     }
 }
 
@@ -359,9 +380,18 @@ private fun VaultContents(s: AppState) {
             if (selected.isNotEmpty()) {
                 TopAppBar(
                     navigationIcon = { IconButton({ selected.clear() }) { Icon(Icons.Filled.Close, "Batal") } },
-                    title = { Text("${selected.size} dipilih") },
+                    title = {
+                        Column {
+                            Text("${Fmt.count(selected.size)} dipilih", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                Fmt.size(selected.values.sumOf { it.meta.size }),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    },
                     actions = { IconButton({ items.forEach { selected[it.id] = it } }) { Icon(Icons.Filled.SelectAll, "Pilih semua") } },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                 )
             } else {
                 TopAppBar(
@@ -398,10 +428,15 @@ private fun VaultContents(s: AppState) {
         bottomBar = {
             if (selected.isNotEmpty()) {
                 val list = selected.values.toList()
-                NavigationBar {
-                    NavigationBarItem(false, { ops.moveOut(list); selected.clear() }, { Icon(Icons.Filled.LockOpen, null) }, label = { Text("Keluarkan") })
-                    NavigationBarItem(false, { confirmShare = list }, { Icon(Icons.Filled.Share, null) }, label = { Text("Bagikan") })
-                    NavigationBarItem(false, { confirmDelete = list }, { Icon(Icons.Filled.Delete, null, tint = MaterialTheme.colorScheme.error) }, label = { Text("Hapus", color = MaterialTheme.colorScheme.error) })
+                Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainer) {
+                    Row(
+                        Modifier.fillMaxWidth().navigationBarsPadding().padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                    ) {
+                        Action(Icons.Filled.LockOpen, "Keluarkan") { ops.moveOut(list); selected.clear() }
+                        Action(Icons.Filled.Share, "Bagikan") { confirmShare = list }
+                        Action(Icons.Filled.Delete, "Hapus", danger = true) { confirmDelete = list }
+                    }
                 }
             }
         },
@@ -414,10 +449,10 @@ private fun VaultContents(s: AppState) {
                 }
             } else {
                 val groups = remember(items) { items.groupBy { Fmt.month(it.meta.taken) } }
-                LazyVerticalGrid(GridCells.Adaptive(96.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                LazyVerticalGrid(GridCells.Adaptive(96.dp), horizontalArrangement = Arrangement.spacedBy(1.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     groups.forEach { (month, list) ->
                         item(key = "h$month", span = { GridItemSpan(maxLineSpan) }) {
-                            Text(month, Modifier.padding(16.dp, 14.dp, 16.dp, 8.dp), fontWeight = FontWeight.SemiBold)
+                            Text(month, Modifier.padding(16.dp, 14.dp, 16.dp, 8.dp), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                         }
                         items(list, key = { it.id }) { item ->
                             val sel = item.id in selected
@@ -441,7 +476,7 @@ private fun VaultContents(s: AppState) {
             { confirmDelete = null },
             confirmButton = { TextButton({ list.forEach { v.delete(it.id) }; selected.clear(); confirmDelete = null }) { Text("Hapus permanen", color = MaterialTheme.colorScheme.error) } },
             dismissButton = { TextButton({ confirmDelete = null }) { Text("Batal") } },
-            title = { Text("Hapus ${list.size} item?") },
+            title = { Text("Hapus ${Fmt.count(list.size)} item?") },
             text = { Text("Item dihapus permanen. Folder terkunci tidak punya sampah, jadi item tidak bisa dipulihkan kecuali ada di backup .ngv.") },
         )
     }
@@ -450,7 +485,7 @@ private fun VaultContents(s: AppState) {
             { confirmShare = null },
             confirmButton = { TextButton({ ops.share(list); selected.clear(); confirmShare = null }) { Text("Bagikan") } },
             dismissButton = { TextButton({ confirmShare = null }) { Text("Batal") } },
-            title = { Text("Bagikan ${list.size} item?") },
+            title = { Text("Bagikan ${Fmt.count(list.size)} item?") },
             text = { Text("File didekripsi sementara supaya aplikasi tujuan bisa membacanya. Salinan sementara dihapus saat folder terkunci lagi.") },
         )
     }
@@ -460,14 +495,16 @@ private fun VaultContents(s: AppState) {
 @Composable
 private fun BackupBanner(v: Vault, onExport: () -> Unit) {
     Surface(Modifier.fillMaxWidth().padding(12.dp, 4.dp), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-        Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Icon(Icons.Filled.Warning, null, tint = MaterialTheme.colorScheme.error)
             Column {
-                Text("${v.notBackedUp} item belum masuk backup", fontWeight = FontWeight.SemiBold)
+                Text("${Fmt.count(v.notBackedUp)} item belum masuk backup", fontWeight = FontWeight.SemiBold)
                 val last = if (v.lastExport == 0L) "Belum pernah di-backup."
                 else "Backup terakhir ${TimeUnit.MILLISECONDS.toDays(System.currentTimeMillis() - v.lastExport)} hari lalu."
                 Text(last, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("Ekspor sekarang", Modifier.clickable(onClick = onExport).padding(vertical = 4.dp), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                TextButton(onClick = onExport, contentPadding = PaddingValues(horizontal = 0.dp)) {
+                    Text("Ekspor sekarang")
+                }
             }
         }
     }
@@ -476,23 +513,18 @@ private fun BackupBanner(v: Vault, onExport: () -> Unit) {
 @Composable
 private fun VaultTile(v: Vault, item: VaultItem, selected: Boolean, selecting: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
     val bmp by produceState<Bitmap?>(null, item.id) { value = withContext(Dispatchers.IO) { v.thumbnail(item.id) } }
-    val scale = if (selected) .86f else 1f
+    val cs = MaterialTheme.colorScheme
     Box(
         Modifier.aspectRatio(1f).combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .graphicsLayer { scaleX = scale; scaleY = scale; clip = selected; shape = RoundedCornerShape(14.dp) }
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            .background(cs.surfaceContainerHigh),
     ) {
         bmp?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
         if (item.meta.video) {
-            Icon(Icons.Filled.PlayArrow, null, Modifier.align(Alignment.TopStart).padding(4.dp).size(18.dp), tint = Color.White)
-            Text(Fmt.duration(item.meta.durationMs), Modifier.align(Alignment.BottomEnd).padding(5.dp, 4.dp), color = Color.White, style = MaterialTheme.typography.labelSmall)
+            VideoBadge(item.meta.durationMs, Modifier.align(Alignment.BottomStart))
         }
         if (selecting) {
-            Icon(
-                if (selected) Icons.Filled.CheckCircle else Icons.Filled.Circle, null,
-                Modifier.align(Alignment.TopEnd).padding(6.dp).size(22.dp),
-                tint = if (selected) MaterialTheme.colorScheme.primary else Color.White,
-            )
+            if (selected) Box(Modifier.fillMaxSize().background(cs.primary.copy(alpha = 0.35f)))
+            SelectionBadge(selected, Modifier.align(Alignment.TopStart).padding(3.dp))
         }
     }
 }
@@ -508,7 +540,7 @@ private class VaultOps(private val s: AppState, private val launch: (Intent) -> 
                 runCatching { v.moveOut(s.activity.contentResolver, item); n++ }
                     .onFailure { s.snack("Gagal mengeluarkan ${item.meta.name}") }
             }
-            if (n > 0) s.snack("$n item dikeluarkan ke galeri")
+            if (n > 0) s.snack("${Fmt.count(n)} item dikeluarkan ke galeri")
         }
     }
 
@@ -537,28 +569,26 @@ private class VaultOps(private val s: AppState, private val launch: (Intent) -> 
 @Composable
 private fun VaultPicker(s: AppState, onClose: () -> Unit) {
     val picked = remember { mutableStateMapOf<Long, MediaItem>() }
+    val cs = MaterialTheme.colorScheme
     BackHandler(onBack = onClose)
     Scaffold(
         topBar = {
             TopAppBar(
                 navigationIcon = { IconButton(onClose) { Icon(Icons.Filled.Close, "Batal") } },
-                title = { Text(if (picked.isEmpty()) "Pilih item" else "${picked.size} dipilih") },
+                title = { Text(if (picked.isEmpty()) "Pilih item" else "${Fmt.count(picked.size)} dipilih") },
                 actions = {
                     TextButton({ s.moveToVault = s.all.filter { it.id in picked }; onClose() }, enabled = picked.isNotEmpty()) { Text("Pindahkan") }
                 },
             )
         },
     ) { pad ->
-        LazyVerticalGrid(GridCells.Adaptive(96.dp), Modifier.padding(pad), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        LazyVerticalGrid(GridCells.Adaptive(96.dp), Modifier.padding(pad), horizontalArrangement = Arrangement.spacedBy(1.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             items(s.all, key = { it.id }) { item ->
                 val sel = item.id in picked
                 Box(Modifier.aspectRatio(1f).clickable { if (sel) picked.remove(item.id) else picked[item.id] = item }) {
-                    Thumb(item, 256, Modifier.fillMaxSize().graphicsLayer { val k = if (sel) .86f else 1f; scaleX = k; scaleY = k })
-                    Icon(
-                        if (sel) Icons.Filled.CheckCircle else Icons.Filled.Circle, null,
-                        Modifier.align(Alignment.TopEnd).padding(6.dp).size(22.dp),
-                        tint = if (sel) MaterialTheme.colorScheme.primary else Color.White,
-                    )
+                    Thumb(item, 256, Modifier.fillMaxSize())
+                    if (sel) Box(Modifier.fillMaxSize().background(cs.primary.copy(alpha = 0.35f)))
+                    SelectionBadge(sel, Modifier.align(Alignment.TopStart).padding(3.dp))
                 }
             }
         }
@@ -579,6 +609,7 @@ private fun VaultViewer(s: AppState, ops: VaultOps, start: Int, onClose: () -> U
     var confirmDelete by remember { mutableStateOf(false) }
     val factory = remember { VaultDataSource.Factory(v) }
     BackHandler(onBack = onClose)
+    ImmersiveBars(s.activity.window, chrome && playing == null)
 
     playing?.let { item ->
         return VideoPlayer(
@@ -594,8 +625,19 @@ private fun VaultViewer(s: AppState, ops: VaultOps, start: Int, onClose: () -> U
                 Box(Modifier.fillMaxSize().clickable { chrome = !chrome }, contentAlignment = Alignment.Center) {
                     val bmp by produceState<Bitmap?>(null, item.id) { value = withContext(Dispatchers.IO) { v.thumbnail(item.id) } }
                     bmp?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
-                    IconButton({ playing = item }, Modifier.size(72.dp).clip(CircleShape).background(Color.Black.copy(alpha = .4f))) {
-                        Icon(Icons.Filled.PlayArrow, "Putar", Modifier.size(40.dp), tint = Color.White)
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        IconButton({ playing = item }, Modifier.size(72.dp).clip(CircleShape).background(Color.Black.copy(alpha = .45f))) {
+                            Icon(Icons.Filled.PlayArrow, "Putar", Modifier.size(44.dp), tint = Color.White)
+                        }
+                        Text(
+                            Fmt.duration(item.meta.durationMs),
+                            Modifier.clip(CircleShape).background(Color.Black.copy(alpha = .45f)).padding(horizontal = 10.dp, vertical = 4.dp),
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelLarge,
+                        )
                     }
                 }
             } else {
@@ -604,22 +646,22 @@ private fun VaultViewer(s: AppState, ops: VaultOps, start: Int, onClose: () -> U
         }
         if (chrome && current != null) {
             Row(
-                Modifier.fillMaxWidth().background(Color.Black.copy(alpha = .5f)).statusBarsPadding().padding(4.dp),
+                Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = .6f), Color.Transparent)))
+                    .statusBarsPadding().padding(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali", tint = Color.White) }
-                Column(Modifier.weight(1f)) {
-                    Text(current.meta.name, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                    Text(current.meta.name, color = Color.White, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(Fmt.dateTime(current.meta.taken) + " · " + Fmt.size(current.meta.size), color = Color.White.copy(alpha = .75f), style = MaterialTheme.typography.bodySmall)
                 }
             }
             Row(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = .55f)).navigationBarsPadding().padding(8.dp),
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = .55f)).navigationBarsPadding().padding(vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceAround,
             ) {
                 ViewerAction(Icons.Filled.LockOpen, "Keluarkan") { ops.moveOut(listOf(current)) }
                 ViewerAction(Icons.Filled.Share, "Bagikan") { ops.share(listOf(current)) }
-                ViewerAction(Icons.Filled.Info, Fmt.size(current.meta.size)) {}
                 ViewerAction(Icons.Filled.Delete, "Hapus") { confirmDelete = true }
             }
         }
@@ -699,6 +741,7 @@ private fun ZoomableVaultImage(v: Vault, item: VaultItem, onTap: () -> Unit) {
 
 // --- change PIN -----------------------------------------------------------------------------------------------------
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ChangePin(s: AppState, onClose: () -> Unit) {
     var first by remember { mutableStateOf<String?>(null) }
@@ -706,33 +749,40 @@ private fun ChangePin(s: AppState, onClose: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     BackHandler(onBack = onClose)
-    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali") }
-            Text("Ganti PIN", style = MaterialTheme.typography.titleLarge)
-        }
-        Spacer(Modifier.weight(1f))
-        PinPad(
-            onDone = { p ->
-                val f = first
-                when {
-                    f == null -> { first = p; msg = "Ketik sekali lagi." }
-                    f != p -> { first = null; msg = "PIN tidak sama. Ulangi." }
-                    else -> {
-                        busy = true
-                        scope.launch {
-                            withContext(Dispatchers.Default) { s.vault.changePin(p.toCharArray()) }
-                            s.snack("PIN diganti")
-                            onClose()
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                navigationIcon = { IconButton(onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali") } },
+                title = { Text("Ganti PIN") },
+            )
+        },
+    ) { ip ->
+        Column(
+            Modifier.fillMaxSize().padding(ip).verticalScroll(rememberScrollState()).padding(vertical = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            PinPad(
+                onDone = { p ->
+                    val f = first
+                    when {
+                        f == null -> { first = p; msg = "Ketik sekali lagi." }
+                        f != p -> { first = null; msg = "PIN tidak sama. Ulangi." }
+                        else -> {
+                            busy = true
+                            scope.launch {
+                                withContext(Dispatchers.Default) { s.vault.changePin(p.toCharArray()) }
+                                s.snack("PIN diganti")
+                                onClose()
+                            }
                         }
                     }
-                }
-            },
-            title = if (first == null) "PIN baru" else "Ulangi PIN baru",
-            message = if (busy) "Menyimpan…" else msg,
-            enabled = !busy,
-        )
-        Spacer(Modifier.weight(1f))
+                },
+                title = if (first == null) "PIN baru" else "Ulangi PIN baru",
+                message = if (busy) "Menyimpan…" else msg,
+                enabled = !busy,
+            )
+        }
     }
 }
 
@@ -783,7 +833,7 @@ private fun VaultExport(s: AppState, onClose: () -> Unit) {
                 s.activity.contentResolver.openOutputStream(uri, "wt")!!.use { out ->
                     v.exportBackup(out.buffered(1 shl 20), password) { progress.done = it }
                 }
-                s.snack("Backup selesai: ${v.items.size} item")
+                s.snack("Backup selesai: ${Fmt.count(v.items.size)} item")
                 onClose()
             } catch (e: Throwable) {
                 runCatching { android.provider.DocumentsContract.deleteDocument(s.activity.contentResolver, uri) }
@@ -800,38 +850,40 @@ private fun VaultExport(s: AppState, onClose: () -> Unit) {
         topBar = {
             TopAppBar(
                 navigationIcon = { IconButton({ progress.job?.cancel(); onClose() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali") } },
-                title = { Column { Text("Ekspor backup"); Text("${v.items.size} item · ${Fmt.size(v.totalSize)}", style = MaterialTheme.typography.bodySmall) } },
+                title = { Column { Text("Ekspor backup"); Text("${Fmt.count(v.items.size)} item · ${Fmt.size(v.totalSize)}", style = MaterialTheme.typography.bodySmall) } },
             )
         },
     ) { pad ->
-        Column(Modifier.padding(pad).padding(horizontal = 20.dp).fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Icon(Icons.Filled.Info, null, tint = MaterialTheme.colorScheme.primary)
-                    Text("Password backup terpisah dari PIN. Password ini tidak disimpan di HP. Lupa password = backup tidak bisa dibuka.", style = MaterialTheme.typography.bodySmall)
+        Column(Modifier.padding(pad).imePadding().padding(horizontal = 20.dp, vertical = 12.dp).fillMaxSize()) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                    Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Icon(Icons.Filled.Info, null, tint = MaterialTheme.colorScheme.primary)
+                        Text("Password backup terpisah dari PIN. Password ini tidak disimpan di HP. Lupa password = backup tidak bisa dibuka.", style = MaterialTheme.typography.bodySmall)
+                    }
                 }
-            }
-            OutlinedTextField(
-                pw, { pw = it }, Modifier.fillMaxWidth(), label = { Text("Password backup") }, singleLine = true,
-                visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                supportingText = { strength(pw)?.let { Text(it) } }, isError = pw.isNotEmpty() && pw.length < 10, enabled = !progress.running,
-            )
-            OutlinedTextField(
-                pw2, { pw2 = it }, Modifier.fillMaxWidth(), label = { Text("Ulangi password") }, singleLine = true,
-                visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                supportingText = { if (pw2.isNotEmpty() && pw2 != pw) Text("Password tidak sama") }, isError = pw2.isNotEmpty() && pw2 != pw, enabled = !progress.running,
-            )
-            if (progress.running) {
-                Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                    Column(Modifier.padding(16.dp)) {
-                        val f = if (progress.total > 0) progress.done.toFloat() / progress.total else 0f
-                        Row { Text("Mengekspor…", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)); Text("${(f * 100).toInt()}%") }
-                        LinearProgressIndicator({ f }, Modifier.fillMaxWidth().padding(vertical = 10.dp))
-                        Text("${Fmt.size(progress.done)} / ${Fmt.size(progress.total)} · ${progress.speedText()}", style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(
+                    pw, { pw = it }, Modifier.fillMaxWidth(), label = { Text("Password backup") }, singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    supportingText = { strength(pw)?.let { Text(it) } }, isError = pw.isNotEmpty() && pw.length < 10, enabled = !progress.running,
+                )
+                OutlinedTextField(
+                    pw2, { pw2 = it }, Modifier.fillMaxWidth(), label = { Text("Ulangi password") }, singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    supportingText = { if (pw2.isNotEmpty() && pw2 != pw) Text("Password tidak sama") }, isError = pw2.isNotEmpty() && pw2 != pw, enabled = !progress.running,
+                )
+                if (progress.running) {
+                    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                        Column(Modifier.padding(16.dp)) {
+                            val f = if (progress.total > 0) progress.done.toFloat() / progress.total else 0f
+                            Row { Text("Mengekspor…", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)); Text("${(f * 100).toInt()}%") }
+                            LinearProgressIndicator({ f }, Modifier.fillMaxWidth().padding(vertical = 10.dp))
+                            Text("${Fmt.size(progress.done)} / ${Fmt.size(progress.total)} · ${progress.speedText()}", style = MaterialTheme.typography.bodySmall)
+                        }
                     }
                 }
             }
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.height(12.dp))
             if (progress.running) {
                 TextButton({ progress.job?.cancel() }, Modifier.fillMaxWidth()) { Text("Batalkan") }
             } else {
@@ -840,7 +892,7 @@ private fun VaultExport(s: AppState, onClose: () -> Unit) {
                         v.hold()
                         launcher.launch("ngallery-terkunci-${LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE)}.ngv")
                     },
-                    Modifier.fillMaxWidth().height(48.dp).navigationBarsPadding(), enabled = ok && v.items.isNotEmpty(),
+                    Modifier.fillMaxWidth().height(48.dp), enabled = ok && v.items.isNotEmpty(),
                 ) { Text("Pilih lokasi lalu ekspor") }
             }
         }
@@ -877,7 +929,7 @@ private fun ImportDialog(s: AppState, uri: Uri, onClose: () -> Unit) {
                     progress.job = s.scope.launch {
                         try {
                             val (added, skipped) = s.activity.contentResolver.openInputStream(uri)!!.use { v.importBackup(it, password) { b -> progress.done = b } }
-                            s.snack("$added item dipulihkan" + if (skipped > 0) ", $skipped duplikat dilewati" else "")
+                            s.snack("${Fmt.count(added)} item dipulihkan" + if (skipped > 0) ", ${Fmt.count(skipped)} duplikat dilewati" else "")
                             onClose()
                         } catch (_: Backup.WrongPassword) {
                             error = "Password salah"
@@ -921,21 +973,28 @@ fun MoveToVaultDialog(s: AppState, items: List<MediaItem>) {
         { if (job == null) close() },
         DialogProperties(securePolicy = SecureFlagPolicy.SecureOn, usePlatformDefaultWidth = false),
     ) {
-        Surface(Modifier.padding(24.dp).width(420.dp), shape = RoundedCornerShape(28.dp)) {
+        Surface(Modifier.padding(24.dp).widthIn(max = 420.dp).fillMaxWidth(), shape = RoundedCornerShape(28.dp)) {
+            if (v.stateCorrupt) {
+                Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp)) {
+                    Text("Data folder terkunci tidak dapat dibaca. Jangan hapus data aplikasi; gunakan backup .ngv jika tersedia.")
+                    TextButton(::close) { Text("Tutup") }
+                }
+                return@Surface
+            }
             if (!v.unlocked) {
-                Column(Modifier.padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     VaultUnlock(s, Modifier.fillMaxWidth(), compact = true)
                     TextButton(::close) { Text("Batal") }
                 }
                 return@Surface
             }
-            Column(Modifier.padding(24.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp)) {
                 Text("Pindah ke folder terkunci?", style = MaterialTheme.typography.headlineSmall)
                 Text(
-                    "${items.size} item (${Fmt.size(total)}) dienkripsi lalu dihapus dari galeri. Item tidak terlihat lagi di aplikasi lain.",
+                    "${Fmt.count(items.size)} item (${Fmt.size(total)}) dienkripsi lalu dihapus dari galeri. Item tidak terlihat lagi di aplikasi lain.",
                     Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Surface(Modifier.padding(top = 14.dp), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.errorContainer) {
+                Surface(Modifier.padding(top = 14.dp), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.errorContainer) {
                     Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Icon(Icons.Filled.Warning, null, tint = MaterialTheme.colorScheme.error)
                         Text("Item ini belum masuk backup .ngv. Tanpa backup, uninstall nGallery atau lupa PIN = item hilang permanen.", style = MaterialTheme.typography.bodySmall)
@@ -944,7 +1003,7 @@ fun MoveToVaultDialog(s: AppState, items: List<MediaItem>) {
                 if (job != null) {
                     LinearProgressIndicator({ if (total > 0) bytes.toFloat() / total else 0f }, Modifier.fillMaxWidth().padding(top = 14.dp))
                     Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                        Text("Mengenkripsi ${index + 1} dari ${items.size}", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                        Text("Mengenkripsi ${Fmt.count(index + 1)} dari ${Fmt.count(items.size)}", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                         Text("${Fmt.size(bytes)} / ${Fmt.size(total)}", style = MaterialTheme.typography.bodySmall)
                     }
                 }
@@ -969,7 +1028,7 @@ fun MoveToVaultDialog(s: AppState, items: List<MediaItem>) {
                                     return@launch
                                 }
                                 val deleted = runCatching { s.request(s.repo.deleteRequest(items.map { it.uri })) }.getOrDefault(false)
-                                s.snack(if (deleted) "${items.size} item dipindahkan ke folder terkunci" else "Disalin ke folder terkunci, file asli tidak dihapus")
+                                s.snack(if (deleted) "${Fmt.count(items.size)} item dipindahkan ke folder terkunci" else "Disalin ke folder terkunci, file asli tidak dihapus")
                                 s.selection.clear()
                                 job = null
                                 close()

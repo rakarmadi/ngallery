@@ -43,7 +43,6 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import javax.crypto.Cipher
 
 const val PIN_LENGTH = 6
@@ -135,7 +134,7 @@ fun PinPad(
 @Composable
 private fun Key(label: String, enabled: Boolean, onClick: () -> Unit) {
     Surface(onClick = onClick, enabled = enabled, shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.size(72.dp)) {
-        Box(contentAlignment = Alignment.Center) { Text(label, fontSize = 26.sp) }
+        Box(contentAlignment = Alignment.Center) { Text(label, style = MaterialTheme.typography.headlineMedium) }
     }
 }
 

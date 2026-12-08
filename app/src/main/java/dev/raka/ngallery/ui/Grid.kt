@@ -19,10 +19,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,12 +31,12 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
@@ -47,9 +47,11 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -58,6 +60,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -73,6 +76,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draganddrop.DragAndDropTransferData
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -92,7 +99,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.raka.ngallery.Access
 import dev.raka.ngallery.AppState
@@ -485,12 +491,9 @@ private fun GroupHeader(s: AppState, row: GridRow.Header, selecting: Boolean, pl
     ) {
         Text(row.title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         if (selecting) {
-            Text(
-                "Pilih semua",
-                Modifier.clickable { row.items.forEach { s.selection[it.id] = it } }.padding(4.dp),
-                color = MaterialTheme.colorScheme.primary,
-                style = MaterialTheme.typography.labelMedium,
-            )
+            TextButton(onClick = { row.items.forEach { s.selection[it.id] = it } }) {
+                Text("Pilih semua")
+            }
         } else if (sub.isNotEmpty()) {
             Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
@@ -558,7 +561,10 @@ private fun GridCell(
             DragAndDropTransferData(clip, flags = View.DRAG_FLAG_GLOBAL or View.DRAG_FLAG_GLOBAL_URI_READ)
         }
     }
-    mod = mod.combinedClickable(
+    mod = mod.semantics {
+        contentDescription = "${if (item.video) "Video" else "Foto"}: ${item.name}, ${Fmt.dayFull(item.taken)}"
+        if (selecting) stateDescription = if (selected) "Dipilih" else "Tidak dipilih"
+    }.combinedClickable(
         onDoubleClick = if (desktop) ({ s.open(items, index) }) else null,
         onClick = { onClick(input) },
     )
@@ -566,27 +572,21 @@ private fun GridCell(
     Box(mod.background(cs.surfaceContainerHigh)) {
         Thumb(item, px, Modifier.fillMaxSize())
         if (item.video) {
-            Row(
-                Modifier.align(Alignment.BottomStart).background(Color.Black.copy(alpha = 0.45f)).padding(horizontal = 4.dp, vertical = 1.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Filled.PlayArrow, null, Modifier.size(12.dp), tint = Color.White)
-                Text(Fmt.duration(item.durationMs), color = Color.White, fontSize = 11.sp, maxLines = 1)
-            }
+            VideoBadge(item.durationMs, Modifier.align(Alignment.BottomStart))
         }
         if (item.mime == "image/jpeg" || item.mime == "image/heic" || item.mime == "image/heif") {
             MotionBadge(item, Modifier.align(Alignment.TopEnd).padding(4.dp))
         }
         if (item.favorite) {
-            Icon(Icons.Filled.Star, null, Modifier.align(Alignment.BottomEnd).padding(3.dp).size(14.dp), tint = Color(0xFFFFD54F))
+            Box(
+                Modifier.align(Alignment.BottomEnd).padding(3.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)).padding(2.dp),
+            ) {
+                Icon(Icons.Filled.Star, null, Modifier.size(14.dp), tint = Color(0xFFFFD54F))
+            }
         }
         if (selecting) {
-            if (selected) {
-                Box(Modifier.fillMaxSize().background(cs.primary.copy(alpha = 0.35f)))
-                Icon(Icons.Filled.CheckCircle, null, Modifier.align(Alignment.TopStart).padding(3.dp).size(18.dp), tint = cs.primary)
-            } else {
-                Icon(Icons.Filled.RadioButtonUnchecked, null, Modifier.align(Alignment.TopStart).padding(3.dp).size(18.dp), tint = Color.White.copy(alpha = 0.7f))
-            }
+            if (selected) Box(Modifier.fillMaxSize().background(cs.primary.copy(alpha = 0.35f)))
+            SelectionBadge(selected, Modifier.align(Alignment.TopStart).padding(3.dp))
         }
         if (wide && focused) Box(Modifier.matchParentSize().border(3.dp, cs.primary))
 
@@ -603,12 +603,6 @@ private fun GridCell(
                 offset = with(density) { DpOffset(at.x.toDp(), (at.y - px).toDp()) },
             ) {
                 MenuItem("Buka", Icons.Filled.Image, "Enter") { pick { s.open(items, index) } }
-                DropdownMenuItem(
-                    text = { Text("Seret ke nFile untuk menyalin") },
-                    onClick = {},
-                    enabled = false,
-                    leadingIcon = { Icon(Icons.Filled.Download, null) },
-                )
                 HorizontalDivider()
                 MenuItem(if (tg.all { it.favorite }) "Hapus dari favorit" else "Favorit", Icons.Filled.Star, "F") { pick { toggleFavorite(s, tg) } }
                 MenuItem("Bagikan", Icons.Filled.Share, "Ctrl+S") { pick { shareItems(ctx, tg) } }
@@ -649,15 +643,45 @@ private fun onCellClick(s: AppState, items: List<MediaItem>, index: Int, input: 
 }
 
 @Composable
+internal fun VideoBadge(durationMs: Long, modifier: Modifier = Modifier) {
+    Row(
+        modifier.background(Color.Black.copy(alpha = 0.45f)).padding(horizontal = 4.dp, vertical = 1.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Filled.PlayArrow, null, Modifier.size(12.dp), tint = Color.White)
+        Text(Fmt.duration(durationMs), color = Color.White, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+    }
+}
+
+@Composable
+internal fun SelectionBadge(selected: Boolean, modifier: Modifier = Modifier) {
+    val cs = MaterialTheme.colorScheme
+    if (selected) {
+        Box(modifier.size(20.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
+            Icon(Icons.Filled.CheckCircle, null, Modifier.size(20.dp), tint = cs.primary)
+        }
+    } else {
+        Box(modifier.size(20.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.35f)), contentAlignment = Alignment.Center) {
+            Icon(Icons.Filled.RadioButtonUnchecked, null, Modifier.size(20.dp), tint = Color.White)
+        }
+    }
+}
+
+@Composable
 private fun MotionBadge(item: MediaItem, modifier: Modifier = Modifier) {
     val cr = LocalContext.current.contentResolver
     val motion by produceState(false, item.id, item.size) {
         value = runCatching { MotionPhoto.isMotion(cr, item) }.getOrDefault(false)
     }
-    if (motion) Icon(Icons.Filled.MotionPhotosOn, null, modifier.size(14.dp), tint = Color.White)
+    if (motion) {
+        Box(modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)).padding(2.dp)) {
+            Icon(Icons.Filled.MotionPhotosOn, null, Modifier.size(14.dp), tint = Color.White)
+        }
+    }
 }
 
 /** Screen 1: timeline tab. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TimelineScreen(s: AppState, modifier: Modifier = Modifier) {
     val activity = s.activity
@@ -678,13 +702,21 @@ fun TimelineScreen(s: AppState, modifier: Modifier = Modifier) {
         if (s.selection.isNotEmpty()) {
             SelectionTopBar(s, items)
         } else if (!wide) {
-            Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Foto", Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.headlineSmall)
-                IconButton(onClick = {
-                    val steps = stepsOf(s)
-                    setColumns(s, steps[(steps.indexOf(columnsOf(s)) + 1) % steps.size])
-                }) { Icon(Icons.Filled.GridView, "Ukuran grid") }
-            }
+            TopAppBar(
+                windowInsets = WindowInsets(0),
+                title = { Text("Foto") },
+                actions = {
+                    s.availableUpdate?.let {
+                        IconButton(onClick = { s.checkForUpdates(manual = true) }) {
+                            Icon(Icons.Filled.SystemUpdate, "Pembaruan tersedia", tint = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                    IconButton(onClick = {
+                        val steps = stepsOf(s)
+                        setColumns(s, steps[(steps.indexOf(columnsOf(s)) + 1) % steps.size])
+                    }) { Icon(Icons.Filled.GridView, "Ukuran grid") }
+                },
+            )
         }
         if (activity.access == Access.Partial) {
             Surface(color = MaterialTheme.colorScheme.secondaryContainer) {

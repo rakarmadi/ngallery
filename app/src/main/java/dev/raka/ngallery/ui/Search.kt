@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.DatePickerDialog
@@ -35,6 +36,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -54,6 +56,7 @@ import dev.raka.ngallery.AppState
 import dev.raka.ngallery.Fmt
 import dev.raka.ngallery.media.MediaItem
 import dev.raka.ngallery.media.Places
+import dev.raka.ngallery.media.findDuplicates
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -91,6 +94,24 @@ fun SearchScreen(s: AppState, modifier: Modifier = Modifier) {
     var video by rememberSaveable { mutableStateOf(false) }
     var album by rememberSaveable { mutableStateOf<Long?>(null) }
     var big by rememberSaveable { mutableStateOf(false) }
+    var screenshots by rememberSaveable { mutableStateOf(false) }
+    var gifs by rememberSaveable { mutableStateOf(false) }
+    var duplicates by rememberSaveable { mutableStateOf(false) }
+    var duplicateRanks by remember { mutableStateOf<Map<Long, Int>>(emptyMap()) }
+    var duplicateProgress by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    var duplicateFailures by remember { mutableStateOf(0) }
+    LaunchedEffect(duplicates, s.all) {
+        duplicateRanks = emptyMap()
+        duplicateFailures = 0
+        if (duplicates) {
+            duplicateProgress = 0 to 0
+            try {
+                val result = findDuplicates(s.activity.contentResolver, s.all) { done, total -> duplicateProgress = done to total }
+                duplicateRanks = result.items.mapIndexed { index, item -> item.id to index }.toMap()
+                duplicateFailures = result.failed
+            } finally { duplicateProgress = null }
+        }
+    }
     var dateMenu by remember { mutableStateOf(false) }
     var albumMenu by remember { mutableStateOf(false) }
     var picker by remember { mutableStateOf(false) }
@@ -101,8 +122,8 @@ fun SearchScreen(s: AppState, modifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
     DisposableEffect(Unit) { onDispose { searchFocused = false } }
 
-    val active = query.isNotBlank() || range != Range.Any || video || album != null || big
-    val results by produceState<List<MediaItem>?>(null, s.all, query, range, from, to, video, album, big, placesTick) {
+    val active = query.isNotBlank() || range != Range.Any || video || album != null || big || screenshots || gifs || duplicates
+    val results by produceState<List<MediaItem>?>(null, s.all, query, range, from, to, video, album, big, screenshots, gifs, duplicates, duplicateRanks, placesTick) {
         if (!active) {
             value = null
             return@produceState
@@ -120,12 +141,20 @@ fun SearchScreen(s: AppState, modifier: Modifier = Modifier) {
         val onlyVideo = video
         val bucket = album
         val large = big
+        val onlyScreenshots = screenshots
+        val onlyGifs = gifs
+        val onlyDuplicates = duplicates
+        val ranks = duplicateRanks
         value = withContext(Dispatchers.Default) {
-            all.filter { m ->
+            val filtered = all.filter { m ->
                 (!onlyVideo || m.video) && (bucket == null || m.bucketId == bucket) && (!large || m.size > 100_000_000L) &&
+                    (!onlyScreenshots || m.path.contains("screenshots", ignoreCase = true) || m.name.startsWith("screenshot", ignoreCase = true)) &&
+                    (!onlyGifs || m.mime.equals("image/gif", ignoreCase = true)) &&
+                    (!onlyDuplicates || m.id in ranks) &&
                     (span == null || m.taken in span) &&
                     (terms.isEmpty() || "${m.name} ${m.bucket} ${Places.place(m).orEmpty()}".lowercase(Fmt.ID).let { h -> terms.all { it in h } })
             }
+            if (onlyDuplicates) filtered.sortedBy { ranks[it.id] } else filtered
         }
     }
 
@@ -133,7 +162,15 @@ fun SearchScreen(s: AppState, modifier: Modifier = Modifier) {
         if (s.selection.isNotEmpty()) {
             SelectionTopBar(s, results.orEmpty())
         } else {
-            SearchField(query, onQuery = { query = it }, onDone = { focus.clearFocus() })
+            SearchField(
+                query = query,
+                onQuery = { query = it },
+                onDone = { focus.clearFocus() },
+                onReindex = if (indexing == null) ({
+                    Places.reset()
+                    Places.ensureIndexing(s.activity.applicationContext, s.all)
+                }) else null,
+            )
         }
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
@@ -181,6 +218,9 @@ fun SearchScreen(s: AppState, modifier: Modifier = Modifier) {
                 }
             }
             FilterChip(selected = big, onClick = { big = !big }, label = { Text("> 100 MB") })
+            FilterChip(selected = screenshots, onClick = { screenshots = !screenshots }, label = { Text("Screenshot") })
+            FilterChip(selected = gifs, onClick = { gifs = !gifs }, label = { Text("GIF") })
+            FilterChip(selected = duplicates, onClick = { duplicates = !duplicates }, label = { Text("Duplikat persis") })
         }
         indexing?.let { (done, total) ->
             Text(
@@ -190,20 +230,36 @@ fun SearchScreen(s: AppState, modifier: Modifier = Modifier) {
                 color = cs.onSurfaceVariant,
             )
         }
+        duplicateProgress?.let { (done, total) ->
+            Text(
+                "Memeriksa duplikat… ${Fmt.count(done)}/${Fmt.count(total)}",
+                Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+            )
+        }
+        if (duplicates && duplicateProgress == null) {
+            Text(
+                "File dengan isi identik. Periksa sebelum menghapus; tidak ada yang dihapus otomatis." +
+                    if (duplicateFailures > 0) " ${Fmt.count(duplicateFailures)} file gagal dibaca." else "",
+                Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+            )
+        }
         val r = results
         Box(Modifier.weight(1f)) {
             when {
                 r == null -> Text(
-                    "Cari nama file, nama album, atau kota.\nPencarian isi foto (wajah, objek) belum ada.",
+                    "Cari nama file, nama album, atau kota.",
                     Modifier.align(Alignment.Center).padding(32.dp),
                     textAlign = TextAlign.Center,
                     color = cs.onSurfaceVariant,
                 )
-                r.isEmpty() -> Text("Tidak ada hasil", Modifier.align(Alignment.Center), color = cs.onSurfaceVariant)
+                r.isEmpty() -> Text(if (duplicateProgress != null) "Memeriksa…" else "Tidak ada hasil", Modifier.align(Alignment.Center), color = cs.onSurfaceVariant)
                 else -> Column {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("${Fmt.count(r.size)} hasil", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                        Text("nama file, album, lokasi", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                     }
                     MediaGrid(
                         s, r, Modifier.weight(1f),
@@ -241,8 +297,9 @@ fun SearchScreen(s: AppState, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun SearchField(query: String, onQuery: (String) -> Unit, onDone: () -> Unit) {
+private fun SearchField(query: String, onQuery: (String) -> Unit, onDone: () -> Unit, onReindex: (() -> Unit)?) {
     val cs = MaterialTheme.colorScheme
+    var menu by remember { mutableStateOf(false) }
     Surface(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).height(56.dp),
         shape = RoundedCornerShape(28.dp),
@@ -268,6 +325,17 @@ private fun SearchField(query: String, onQuery: (String) -> Unit, onDone: () -> 
             )
             if (query.isNotEmpty()) {
                 IconButton(onClick = { onQuery("") }) { Icon(Icons.Filled.Close, "Hapus teks") }
+            }
+            if (onReindex != null) {
+                Box {
+                    IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Lainnya") }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Indeks ulang lokasi") },
+                            onClick = { menu = false; onReindex() },
+                        )
+                    }
+                }
             }
         }
     }
